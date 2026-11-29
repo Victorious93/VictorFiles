@@ -6,6 +6,17 @@ package ai.victorious.filemanager.core.share
  * copying live in :app; the sanitising and de-duplication are here so they can be unit-tested.
  */
 object ShareIntake {
+    const val MAX_SHARED_ITEMS = 100
+
+    /** Both streams must open successfully. Closing/flush failures propagate; an empty file is valid. */
+    fun copyContent(openInput: () -> java.io.InputStream?, openOutput: () -> java.io.OutputStream?): Long {
+        val input = openInput() ?: throw java.io.IOException("Cannot open source")
+        return input.use { source ->
+            val output = openOutput() ?: throw java.io.IOException("Cannot open destination")
+            output.use { sink -> source.copyTo(sink) }
+        }
+    }
+
     private val reserved = setOf("", ".", "..")
 
     /**
