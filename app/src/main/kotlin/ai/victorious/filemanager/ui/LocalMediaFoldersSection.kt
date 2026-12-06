@@ -87,8 +87,15 @@ internal fun LocalMediaFoldersSection(folders: LocalMediaFolders, onEvent: (UiEv
             }
         },
     ) { Text("Choose a read-only folder") }
+    val previewUi = rememberScopedFolderPreview(folders, summaries)
     for (summary in summaries) {
         Text("${summary.appPackage}: ${summary.scope.botId} / ${summary.scope.conversationId}", style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = { folders.revoke(summary.id) }) { Text("Revoke folder access") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { previewUi.open(summary.id) }) { Text("Preview folder") }
+            OutlinedButton(onClick = {
+                previewUi.closeIf(summary.id)
+                folders.revoke(summary.id)
+            }) { Text("Revoke access") }
+        }
     }
 }

@@ -2,6 +2,8 @@ package ai.victorious.filemanager.fleet
 
 import ai.victorious.filemanager.core.fleet.CallerDecision
 import ai.victorious.filemanager.core.fleet.CallerPolicy
+import ai.victorious.filemanager.core.fleet.OwnerFolderPreview
+import ai.victorious.filemanager.core.fleet.ScopedFolderMetadata
 import ai.victorious.filemanager.core.fleet.ScopedMediaFolderGrants.Scope
 import ai.victorious.filemanager.core.fleet.ScopedMediaFolderGrants.Use
 import android.content.Context
@@ -11,13 +13,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
-/** App-wide local owner flow. No bridge registration and no document queries. */
+/** App-wide local owner flow. Settings may preview metadata; no bridge registration. */
 internal class LocalMediaFolders(context: Context, private val policy: CallerPolicy) {
     private val app = context.applicationContext
     private val callers = CallerResolver(app.packageManager)
     private val grants = pickedMediaTrees(app)
     private val targets = setOf(DCA_RELEASE, DCA_DEBUG)
     private val use = Use.BROWSE_METADATA
+    val preview = OwnerFolderPreview(ScopedFolderMetadata(grants, SafScopedFolderProvider(app.contentResolver)), ::authorizePreview)
 
     class Target(val appPackage: String, val scope: Scope, val caller: CallerDecision)
     data class Summary(val id: UUID, val appPackage: String, val scope: Scope)
@@ -42,11 +45,22 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
         return id in active
     }
 
-    @Synchronized
     fun revoke(id: UUID) {
-        active.remove(id)
-        grants.revoke(id)
-        publishSummaries()
+        synchronized(this) {
+            active.remove(id)
+            grants.revoke(id)
+            publishSummaries()
+        }
+        preview.revoke(id)
+    }
+
+    @Synchronized
+    private fun authorizePreview(id: UUID): OwnerFolderPreview.Authorization? {
+        val target = active[id] ?: return null
+        val caller = currentPinnedCaller(target.appPackage) ?: return null
+        if (caller.matchedCert != target.caller.matchedCert) return null
+        if (grants.resolve(id, caller, target.scope, use) == null) return null
+        return OwnerFolderPreview.Authorization(caller, target.scope)
     }
 
     @Synchronized
