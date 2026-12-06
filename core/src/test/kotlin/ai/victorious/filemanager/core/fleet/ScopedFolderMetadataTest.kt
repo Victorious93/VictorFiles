@@ -39,7 +39,7 @@ class ScopedFolderMetadataTest {
             else -> false
         }
 
-        override fun children(tree: String, parentId: String, limit: Int): List<Row> {
+        override fun children(tree: String, parentId: String, limit: Int, cancellation: FolderReadCancellation): List<Row> {
             reads++
             if (failProvider) error("private provider detail")
             val page = rows[parentId].orEmpty().take(limit)
@@ -76,6 +76,28 @@ class ScopedFolderMetadataTest {
         afterRead = { grants.revoke(grant) }
         assertNull(reader.list(grant, actor, scope))
         assertEquals(1, reads)
+    }
+
+    @Test fun cancelledWorkNeverQueriesOrReturnsMetadataEvenIfProviderIgnoresCancellation() {
+        val alreadyCancelled = FolderReadCancellation().also { it.cancel() }
+        assertNull(reader.list(grant, actor, scope, cancellation = alreadyCancelled))
+        assertEquals(0, reads)
+
+        val duringRead = FolderReadCancellation()
+        afterRead = { duringRead.cancel() }
+        assertNull(reader.list(grant, actor, scope, cancellation = duringRead))
+        assertEquals(1, reads)
+    }
+
+    @Test fun cancellationNotifiesCurrentAndLateHooksButNotDetachedHooks() {
+        val cancellation = FolderReadCancellation()
+        val calls = mutableListOf<String>()
+        cancellation.onCancel { calls += "current" }
+        cancellation.onCancel { calls += "detached" }.close()
+        cancellation.cancel()
+        cancellation.cancel()
+        cancellation.onCancel { calls += "late" }.close()
+        assertEquals(listOf("current", "late"), calls)
     }
 
     @Test fun malformedRowsAreBoundedAndProviderDetailsNeverLeak() {

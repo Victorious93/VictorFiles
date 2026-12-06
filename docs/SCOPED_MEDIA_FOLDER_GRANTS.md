@@ -22,4 +22,7 @@ folder handles, not exposed provider IDs, paths, URI strings, or file bytes.
 Nothing calls the reader from the bridge or from the local settings UI in this checkpoint.
 Before any future delivery, derive caller and scope from verified local state, recheck the live
 grant at delivery, clear known folder handles on revocation, bound and cancel provider work,
-and test against real SAF providers. Attachment preparation and outbound review remain separate.
+and test against real SAF providers. The reader supplies Android cancellation to metadata queries
+and drops results on cancellation. The platform containment call itself is synchronous and cannot
+be interrupted; integrations must run it on a worker and must not reopen a cancelled read.
+Attachment preparation and outbound review remain separate.
