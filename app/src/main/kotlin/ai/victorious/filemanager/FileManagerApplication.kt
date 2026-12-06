@@ -58,6 +58,10 @@ class FileManagerApplication : Application() {
         private set
     lateinit var configBackup: ai.victorious.filemanager.core.fleet.NodeConfigBackup
         private set
+    private val fleetCallerPolicy by lazy { CallerPolicy(certPins = CallerPolicy.parsePins(BuildConfig.FLEET_CALLER_CERT_PINS)) }
+    internal val localMediaFolders by lazy {
+        ai.victorious.filemanager.fleet.LocalMediaFolders(this, fleetCallerPolicy)
+    }
     lateinit var fleetSettings: FleetSettings
         private set
     lateinit var privilegeSettings: PrivilegeSettings
@@ -155,7 +159,7 @@ class FileManagerApplication : Application() {
         )
         bridge = BridgeExecutor(
             nodeId = nodeId,
-            policy = CallerPolicy(certPins = CallerPolicy.parsePins(BuildConfig.FLEET_CALLER_CERT_PINS)),
+            policy = fleetCallerPolicy,
             externalControlEnabled = fleetSettings::isExternalControlEnabled,
             packageName = packageName,
             shizukuState = { shizuku.state.value },
