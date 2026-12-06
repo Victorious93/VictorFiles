@@ -15,6 +15,11 @@ class CallerResolver(private val pm: PackageManager) {
         return CallerIdentity(uid, packages, packages.associateWith { certDigests(it) })
     }
 
+    /** Local picker lookup; it never accepts a UID supplied by a request. */
+    fun resolveInstalledPackage(packageName: String): CallerIdentity? = runCatching {
+        resolve(pm.getApplicationInfo(packageName, 0).uid)
+    }.getOrNull()
+
     @Suppress("DEPRECATION")
     private fun certDigests(pkg: String): List<String> = runCatching {
         val sigs: Array<Signature> = if (Build.VERSION.SDK_INT >= 28) {

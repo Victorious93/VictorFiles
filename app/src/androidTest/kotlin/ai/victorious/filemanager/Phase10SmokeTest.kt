@@ -5,9 +5,11 @@ import ai.victorious.filemanager.ui.ToolRequest
 import ai.victorious.filemanager.ui.UiEvent
 import ai.victorious.filemanager.ui.theme.Palette
 import ai.victorious.filemanager.ui.theme.ThemeMode
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -43,6 +45,11 @@ class Phase10SmokeTest {
     @After fun tearDown() {
         root.deleteRecursively()
         Smoke.app.themeSettings.update { it.copy(mode = ThemeMode.DARK, palette = Palette.FLEET_NEON) }
+    }
+
+    @Test fun scopedMediaPickerIsDisabledWithoutBotAndConversation() {
+        Smoke.event(rule, UiEvent.Navigate(Dest.SETTINGS))
+        rule.onNodeWithText("Choose a read-only folder").performScrollTo().assertIsNotEnabled()
     }
 
     @Test fun appearanceSettingsSwitchToAmoled() {
