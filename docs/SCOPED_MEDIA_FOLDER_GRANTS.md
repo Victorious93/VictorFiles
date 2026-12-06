@@ -9,3 +9,17 @@ The File-Manager app has an owner-only folder picker in Settings → Fleet, an i
 - Preparing an attachment does not authorize sending it. Retain the recipient-bound review and the receiving app's send approval.
 
 Still required: pass validated scope through the existing authenticated bridge, check descendant IDs using the provider, and repeat grant checks before reading and before handing data back. Then add bounded transfer with reviewed recipient verification, audit records without raw paths, safe recovery, and real Android tests. Until those parts land, this is an local owner flow, not working remote media browsing.
+
+## Unwired scoped metadata reader
+
+The internal reader checks the exact grant before and after provider I/O. It asks Android’s
+[DocumentsContract descendant check](https://developer.android.com/reference/android/provider/DocumentsContract#isChildDocument(android.content.ContentResolver,%20android.net.Uri,%20android.net.Uri))
+to confirm containment of the current folder and each result. Android 26–28 do not provide this
+API; reads are unavailable there. On newer Android versions, a provider’s negative or failed
+proof never exposes that entry. The reader uses one bounded page with file names and opaque
+folder handles, not exposed provider IDs, paths, URI strings, or file bytes.
+
+Nothing calls the reader from the bridge or from the local settings UI in this checkpoint.
+Before any future delivery, derive caller and scope from verified local state, recheck the live
+grant at delivery, clear known folder handles on revocation, bound and cancel provider work,
+and test against real SAF providers. Attachment preparation and outbound review remain separate.
