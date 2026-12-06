@@ -1,0 +1,94 @@
+package ai.victorious.filemanager.ui
+
+import ai.victorious.filemanager.fleet.LocalMediaFolders
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun LocalMediaFoldersSection(folders: LocalMediaFolders, onEvent: (UiEvent) -> Unit) {
+    var pkg by remember { mutableStateOf(LocalMediaFolders.DCA_RELEASE) }
+    var bot by remember { mutableStateOf("") }
+    var conversation by remember { mutableStateOf("") }
+    // Deliberately not saveable: a result after the owner review screen is destroyed grants nothing.
+    var pending by remember { mutableStateOf<LocalMediaFolders.Target?>(null) }
+    val summaries by folders.summaries.collectAsState()
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val target = pending
+        pending = null
+        val data = result.data
+        val uri = data?.data
+        if (target != null && result.resultCode == Activity.RESULT_OK && data != null && uri != null) {
+            val ok = folders.acceptPickerResult(target, uri, data.flags)
+            onEvent(UiEvent.ShowMessage(if (ok) "Folder access saved for this session." else "No folder access was granted."))
+        }
+    }
+
+    LaunchedEffect(folders) {
+        while (true) {
+            withContext(Dispatchers.IO) { folders.refresh() }
+            delay(10_000)
+        }
+    }
+
+    Text("Scoped media folders", style = MaterialTheme.typography.titleSmall)
+    Text(
+        "Prepare an exact DroidCommand bot and conversation grant. It expires after 15 minutes or when the app loses access. " +
+            "Remote browsing and sending are not available here.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = pkg == LocalMediaFolders.DCA_RELEASE, onClick = { pkg = LocalMediaFolders.DCA_RELEASE }, label = { Text("Release") })
+        FilterChip(selected = pkg == LocalMediaFolders.DCA_DEBUG, onClick = { pkg = LocalMediaFolders.DCA_DEBUG }, label = { Text("Debug") })
+    }
+    OutlinedTextField(
+        value = bot, onValueChange = { if (it.length <= 128) bot = it }, label = { Text("Bot ID") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = conversation, onValueChange = { if (it.length <= 128) conversation = it }, label = { Text("Conversation ID") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedButton(
+        enabled = pending == null && bot.isNotBlank() && conversation.isNotBlank(),
+        onClick = {
+            val target = folders.pickerTarget(pkg, bot, conversation)
+            if (target == null) {
+                onEvent(UiEvent.ShowMessage("Use valid IDs and an installed DroidCommand build with a configured signing pin."))
+            } else {
+                pending = target
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (runCatching { picker.launch(intent) }.isFailure) {
+                    pending = null
+                    onEvent(UiEvent.ShowMessage("Android's folder picker is unavailable. No access changed."))
+                }
+            }
+        },
+    ) { Text("Choose a read-only folder") }
+    for (summary in summaries) {
+        Text("${summary.appPackage}: ${summary.scope.botId} / ${summary.scope.conversationId}", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { folders.revoke(summary.id) }) { Text("Revoke folder access") }
+    }
+}
