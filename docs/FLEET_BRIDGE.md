@@ -72,7 +72,14 @@ Pairing note for the hub: the bind action and package must match this app's curr
 `ai.victorious.filemanager.action.BRIDGE` and `ai.victorious.filemanager` (debug
 `ai.victorious.filemanager.debug`). The intermediate id `ai.victorious.victorfiles` is gone.
 
-### Certificate pinning (optional, build-time)
+### Certificate pinning (optional for existing operations, build-time)
+
+A new envelope operation that will expose private folder or attachment data must set
+`requiresPinnedCaller`. The bridge then requires a certificate that actually
+matches a pin for the resolved caller package, for every effective operation
+(including nested macro steps). An observed certificate digest, a pin belonging
+to another package, or local confirmation alone is not sufficient. This gate
+does not implement folder grants or expose files; the legacy list remains a stub.
 
 No hashes are hard-coded. Pins come from the Gradle property
 `fleetCallerCertPins` and land in `BuildConfig.FLEET_CALLER_CERT_PINS`:

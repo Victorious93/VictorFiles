@@ -31,6 +31,10 @@ class EnvelopeV1Test {
     private val wipe = NodeOp("test.wipe", OpKind.DESTRUCTIVE, true, true) { ran += "test.wipe"; JsonObject(emptyMap()) }
     private val localOnly = NodeOp("test.local", OpKind.READ, remoteAllowed = false, requiresConfirm = false) { ran += "test.local"; JsonObject(emptyMap()) }
 
+    private val privateRead = NodeOp(
+        "test.private", OpKind.READ, remoteAllowed = true, requiresConfirm = true, requiresPinnedCaller = true,
+    ) { ran += "test.private"; JsonObject(emptyMap()) }
+
     private val executor = BridgeExecutor(
         nodeId,
         externalControlEnabled = { enabled },
@@ -38,7 +42,7 @@ class EnvelopeV1Test {
         clock = { now },
         shizukuState = { shizuku },
         confirmation = { _, _ -> confirmed },
-        extraOps = listOf(readOk, failing, wipe, localOnly),
+        extraOps = listOf(readOk, failing, wipe, localOnly, privateRead),
     )
 
     private val dcaCert = "aa".repeat(32)
@@ -70,8 +74,17 @@ class EnvelopeV1Test {
         )
     }
 
-    private fun call(json: String, caller: CallerIdentity? = dca): BridgeResponse =
-        bridgeJson.decodeFromString(BridgeResponse.serializer(), executor.handle(json, caller))
+    private fun call(json: String, caller: CallerIdentity? = dca, via: BridgeExecutor = executor): BridgeResponse =
+        bridgeJson.decodeFromString(BridgeResponse.serializer(), via.handle(json, caller))
+
+    private fun pinnedExecutor() = BridgeExecutor(
+        nodeId,
+        policy = CallerPolicy(certPins = mapOf("ai.droidcommand.app" to setOf(dcaCert))),
+        externalControlEnabled = { enabled },
+        clock = { now },
+        confirmation = { _, _ -> confirmed },
+        extraOps = listOf(privateRead),
+    )
 
     private fun assertErr(expected: String, r: BridgeResponse) {
         assertFalse("expected $expected but ok: ${r.result}", r.ok)
@@ -130,6 +143,36 @@ class EnvelopeV1Test {
         // Advisory flag true does not block a read, and false does not unlock a destructive op.
         assertTrue(call(cmd("test.read", mapOf("destructive" to JsonPrimitive(true)))).ok)
         assertErr(RemoteError.CONFIRMATION_REQUIRED, call(cmd("test.wipe")))
+    }
+
+    @Test fun privateReadRequiresMatchingPinAndStillRequiresConsent() {
+        confirmed = true
+        assertErr(RemoteError.UNAUTHORIZED, call(cmd("test.private")))
+        assertTrue(ran.isEmpty())
+        assertTrue(call(cmd("test.read")).ok) // Existing ops remain package-compatible.
+
+        val pinned = pinnedExecutor()
+        val wrong = dca.copy(certSha256 = mapOf("ai.droidcommand.app" to listOf("bb".repeat(32))))
+        assertErr(RemoteError.UNAUTHORIZED, call(cmd("test.private"), wrong, pinned))
+        confirmed = false
+        assertErr(RemoteError.CONFIRMATION_REQUIRED, call(cmd("test.private"), via = pinned))
+        confirmed = true
+        assertTrue(call(cmd("test.private"), via = pinned).ok)
+        assertEquals(listOf("test.read", "test.private"), ran)
+    }
+
+    @Test fun privateReadIsRejectedThroughMacroStepAndMixedMacroBeforeSideEffects() {
+        confirmed = true
+        assertErr(RemoteError.UNAUTHORIZED, call(req(EnvelopeOp.MACRO_STEP, mapOf(
+            "macroId" to JsonPrimitive("macro1"),
+            "stepIndex" to JsonPrimitive(0),
+            "op" to JsonPrimitive("test.private"),
+        ))))
+        assertErr(RemoteError.UNAUTHORIZED, call(req(EnvelopeOp.MACRO_RUN, mapOf(
+            "macroId" to JsonPrimitive("macro1"),
+            "steps" to steps("test.read" to "continue", "test.private" to "abort"),
+        ))))
+        assertTrue(ran.isEmpty())
     }
 
     // ---- expiry / skew / ttl ----

@@ -13,7 +13,8 @@ import kotlinx.serialization.json.buildJsonObject
  * 1. caller identity = package + signing cert (from the Binder/Messenger uid) →
  *    `not_paired` / `unauthorized`. NEVER any envelope field or trigger.*.
  * 2. envelope parse → `invalid_parameters`; target node → `not_found`;
- *    caller op scope (e.g. keyboard = media.* only) → `unauthorized`.
+ *    caller op scope (e.g. keyboard = media.* only) and any operation-specific
+ *    signing pin requirement → `unauthorized`.
  * 3. external-control switch (OFF by default) → `external_control_disabled`
  *    (only `capabilities.get` still answers, with `enabled:false`).
  * 4. freshness (`expired`) then replay (`replay_detected`).
@@ -147,6 +148,12 @@ class EnvelopeExecutor(
         }
         effective.firstOrNull { !decision.mayInvoke(it) }?.let {
             throw Fail(RemoteError.UNAUTHORIZED, "caller ${decision.matchedPackage} may not invoke '$it'")
+        }
+
+        // Require a pin for every effective op, not just the wrapper. This also
+        // rejects a mixed macro before any earlier step can run or consume a nonce.
+        if (!decision.pinnedCertMatched && effective.any { ops[it]?.requiresPinnedCaller == true }) {
+            throw Fail(RemoteError.UNAUTHORIZED, "operation requires a pinned caller certificate")
         }
 
         // 3. External control (OFF by default).

@@ -23,6 +23,8 @@ data class CallerDecision(
     val matchedCert: String? = null,
     /** Op-name prefixes this caller may invoke; null means every op. */
     val opScope: Set<String>? = null,
+    /** True only when the resolved certificate actually matched a pin for this package. */
+    val pinnedCertMatched: Boolean = false,
 ) {
     /** Replay-cache key half; derived only from authenticated identity. */
     val sourceNodeRef: String get() = "${matchedPackage.orEmpty()}#${matchedCert ?: "unpinned"}"
@@ -67,7 +69,10 @@ class CallerPolicy(
             val required = pins[pkg]
                 ?: return CallerDecision(true, pkg, "allowlisted package", matchedCert = actual.firstOrNull(), opScope = opScopes[pkg])
             actual.firstOrNull { it in required }?.let {
-                return CallerDecision(true, pkg, "allowlisted package, pinned cert matched", matchedCert = it, opScope = opScopes[pkg])
+                return CallerDecision(
+                    true, pkg, "allowlisted package, pinned cert matched", matchedCert = it,
+                    opScope = opScopes[pkg], pinnedCertMatched = true,
+                )
             }
         }
         return CallerDecision(false, null, "signing certificate does not match pinned SHA-256 for ${candidates.joinToString()}")
