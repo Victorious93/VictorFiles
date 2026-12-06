@@ -10,7 +10,7 @@ The File-Manager app has an owner-only folder picker in Settings → Fleet, an i
 
 Still required: pass validated scope through the existing authenticated bridge, check descendant IDs using the provider, and repeat grant checks before reading and before handing data back. Then add bounded transfer with reviewed recipient verification, audit records without raw paths, safe recovery, and real Android tests. Until those parts land, this is an local owner flow, not working remote media browsing.
 
-## Unwired scoped metadata reader
+## On-device Settings preview
 
 The internal reader checks the exact grant before and after provider I/O. It asks Android’s
 [DocumentsContract descendant check](https://developer.android.com/reference/android/provider/DocumentsContract#isChildDocument(android.content.ContentResolver,%20android.net.Uri,%20android.net.Uri))
@@ -19,10 +19,9 @@ API; reads are unavailable there. On newer Android versions, a provider’s nega
 proof never exposes that entry. The reader uses one bounded page with file names and opaque
 folder handles, not exposed provider IDs, paths, URI strings, or file bytes.
 
-Nothing calls the reader from the bridge or from the local settings UI in this checkpoint.
-Before any future delivery, derive caller and scope from verified local state, recheck the live
-grant at delivery, clear known folder handles on revocation, bound and cancel provider work,
-and test against real SAF providers. The reader supplies Android cancellation to metadata queries
-and drops results on cancellation. The platform containment call itself is synchronous and cannot
-be interrupted; integrations must run it on a worker and must not reopen a cancelled read.
-Attachment preparation and outbound review remain separate.
+Fleet Settings previews only the currently selected local grant. It shows metadata in a protected
+dialog, clears the view on screen exit or revocation, cancels obsolete provider requests, and
+rechecks active local grants while displayed. It uses a worker because Android’s synchronous
+containment check cannot itself be interrupted. No bridge method exists and no attachment bytes
+are opened. Test coverage uses a synthetic provider, not any user's files. Real paired-device
+providers, approved bridge delivery, and outbound review remain separate release gates.

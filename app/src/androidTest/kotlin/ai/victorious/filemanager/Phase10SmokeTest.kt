@@ -50,6 +50,7 @@ class Phase10SmokeTest {
     @Test fun scopedMediaPickerIsDisabledWithoutBotAndConversation() {
         Smoke.event(rule, UiEvent.Navigate(Dest.SETTINGS))
         rule.onNodeWithText("Choose a read-only folder").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Preview folder").assertDoesNotExist()
     }
 
     @Test fun appearanceSettingsSwitchToAmoled() {
