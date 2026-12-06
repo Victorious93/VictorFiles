@@ -14,7 +14,7 @@ class ScopedFolderMetadata<Tree : Any>(
         fun supportsContainment(tree: T): Boolean
         fun isDescendant(tree: T, parentId: String, childId: String): Boolean
         /** Return at most [limit] rows. Do not open content, read bytes, or return URI strings. */
-        fun children(tree: T, parentId: String, limit: Int): List<Row>
+        fun children(tree: T, parentId: String, limit: Int, cancellation: FolderReadCancellation): List<Row>
     }
 
     data class Row(val providerId: String, val displayName: String, val directory: Boolean)
@@ -34,37 +34,48 @@ class ScopedFolderMetadata<Tree : Any>(
         caller: CallerDecision,
         scope: Scope,
         folderHandle: UUID? = null,
+        cancellation: FolderReadCancellation = FolderReadCancellation(),
     ): Snapshot? {
+        if (cancellation.isCancelled) return null
         val tree = grants.resolve(grantId, caller, scope, Use.BROWSE_METADATA) ?: return null
         val known = folderHandle?.let { handle ->
             synchronized(folders) { folders[handle] }?.takeIf { it.grant == grantId && it.tree == tree }
                 ?: return null
         }
         val page = runCatching {
-            if (!provider.supportsContainment(tree)) return null
+            if (cancellation.isCancelled || !provider.supportsContainment(tree)) return null
             val rootId = provider.rootId(tree).takeIf(::validProviderId) ?: return null
             val parent = known?.providerId ?: rootId
-            if (parent != rootId && !provider.isDescendant(tree, rootId, parent)) return null
+            if (cancellation.isCancelled || (parent != rootId && !provider.isDescendant(tree, rootId, parent))) {
+                return null
+            }
+            if (cancellation.isCancelled) return null
 
-            val rows = provider.children(tree, parent, MAX_ROWS + 1)
+            val rows = provider.children(tree, parent, MAX_ROWS + 1, cancellation)
+            if (cancellation.isCancelled) return null
             val seen = mutableSetOf<String>()
-            val verified = rows.asSequence().take(MAX_ROWS).filter { row ->
-                row.providerId != rootId && row.providerId != parent &&
-                    validProviderId(row.providerId) && validName(row.displayName) && seen.add(row.providerId) &&
-                    provider.isDescendant(tree, rootId, row.providerId) &&
-                    (parent == rootId || provider.isDescendant(tree, parent, row.providerId))
-            }.toList()
+            val verified = mutableListOf<Row>()
+            for (row in rows.take(MAX_ROWS)) {
+                if (cancellation.isCancelled) return null
+                if (row.providerId == rootId || row.providerId == parent ||
+                    !validProviderId(row.providerId) || !validName(row.displayName) || !seen.add(row.providerId)
+                ) continue
+                if (!provider.isDescendant(tree, rootId, row.providerId)) continue
+                if (cancellation.isCancelled) return null
+                if (parent == rootId || provider.isDescendant(tree, parent, row.providerId)) verified.add(row)
+            }
             verified to (rows.size > MAX_ROWS)
         }.getOrNull() ?: return null
 
         // Provider IO may block while access changes. Do not hold a registry lock across calls.
-        if (grants.resolve(grantId, caller, scope, Use.BROWSE_METADATA) != tree) return null
+        if (cancellation.isCancelled || grants.resolve(grantId, caller, scope, Use.BROWSE_METADATA) != tree) return null
         val entries = synchronized(folders) {
+            if (cancellation.isCancelled) return null
             page.first.map { row ->
                 Entry(row.displayName, if (row.directory) issue(Folder(grantId, tree, row.providerId)) else null)
             }
         }
-        return Snapshot(entries, page.second)
+        return if (cancellation.isCancelled) null else Snapshot(entries, page.second)
     }
 
     fun forget(grantId: UUID) {
