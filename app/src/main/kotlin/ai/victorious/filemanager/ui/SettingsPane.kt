@@ -113,6 +113,7 @@ fun SettingsPane(onEvent: (UiEvent) -> Unit = {}) {
             Switch(checked = external, onCheckedChange = fleet::setExternalControlEnabled)
         }
         Text("Fleet node: ${app.nodeId} (external_node)", style = MaterialTheme.typography.bodySmall)
+        LocalMediaFoldersSection(app.localMediaFolders, onEvent)
 
         BackupRestoreSection(onEvent)
     }

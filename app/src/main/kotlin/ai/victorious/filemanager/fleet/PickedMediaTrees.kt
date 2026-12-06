@@ -2,16 +2,16 @@ package ai.victorious.filemanager.fleet
 
 import ai.victorious.filemanager.core.fleet.ScopedMediaFolderGrants
 import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Process
 import android.os.SystemClock
 import android.provider.DocumentsContract
 
-/**
- * Local adapter for an owner picker: use only its returned ACTION_OPEN_DOCUMENT_TREE result
- * after Android has persisted read access. This does not take or release permission and
- * deliberately registers no bridge operations. Keep one registry per application instance.
- */
-internal fun pickedMediaTrees(resolver: ContentResolver): ScopedMediaFolderGrants<Uri> =
+/** Only explicit Android permission for an exact tree counts, not broad storage access. */
+internal fun pickedMediaTrees(context: Context): ScopedMediaFolderGrants<Uri> =
     ScopedMediaFolderGrants(
         monotonicMillis = SystemClock::elapsedRealtime,
         canReadTree = { uri ->
@@ -21,6 +21,8 @@ internal fun pickedMediaTrees(resolver: ContentResolver): ScopedMediaFolderGrant
                 uri.query == null && uri.fragment == null &&
                 segments.size == 2 && segments[0] == "tree" &&
                 DocumentsContract.isTreeUri(uri) &&
-                resolver.persistedUriPermissions.any { it.isReadPermission && it.uri == uri }
+                context.checkUriPermission(
+                    uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                ) == PackageManager.PERMISSION_GRANTED
         },
     )
