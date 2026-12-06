@@ -9,6 +9,7 @@ enum class OpKind(val wire: String) { READ("read"), ACTION("action"), DESTRUCTIV
 /**
  * One op advertised by this node in `capabilities.get`.
  * [enabled] = capability switched on; a disabled op answers `capability_off`.
+ * [requiresPinnedCaller] is enforced by the envelope executor before requesting confirmation.
  * [handler] is null for placeholders that have no implementation yet.
  */
 data class NodeOp(
@@ -17,6 +18,7 @@ data class NodeOp(
     val remoteAllowed: Boolean,
     val requiresConfirm: Boolean,
     val enabled: Boolean = true,
+    val requiresPinnedCaller: Boolean = false,
     val handler: ((JsonObject) -> JsonObject)? = null,
 ) {
     init {
