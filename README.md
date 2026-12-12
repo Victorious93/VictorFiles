@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Victorious93/File-Manager/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Victorious93/File-Manager/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Victorious93/VictorFiles/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Victorious93/VictorFiles/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Kotlin 2.4" src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white">
   <a href="https://victorious-framework.pages.dev"><img alt="Victorious Framework" src="https://img.shields.io/badge/Victorious-Framework-FF2BD6?labelColor=0B0F1A"></a>
