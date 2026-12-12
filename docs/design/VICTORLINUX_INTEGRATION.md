@@ -13,10 +13,10 @@ describes only features that exist today.
 Checked against:
 
 - File Manager `main` at `60f458d` (12 Nov 2026, 1:29 PM EST), after
-  [#67](https://github.com/Victorious93/File-Manager/pull/67). My PC phase 1 landed in
-  [#62](https://github.com/Victorious93/File-Manager/pull/62) (merged 10 Nov 2026, 5:48 PM EST,
-  squash `92e994f`). Pull requests [#63](https://github.com/Victorious93/File-Manager/pull/63)
-  through [#67](https://github.com/Victorious93/File-Manager/pull/67) added archive search,
+  [#67](https://github.com/Victorious93/VictorFiles/pull/67). My PC phase 1 landed in
+  [#62](https://github.com/Victorious93/VictorFiles/pull/62) (merged 10 Nov 2026, 5:48 PM EST,
+  squash `92e994f`). Pull requests [#63](https://github.com/Victorious93/VictorFiles/pull/63)
+  through [#67](https://github.com/Victorious93/VictorFiles/pull/67) added archive search,
   parked Root/Shizuku work, size-safe elevated I/O, and a later cleanup of a priv-kit spike.
   They did not change My PC code or `docs/MYPC.md`.
 - VictorLinux `main` at `01fdd30` (15 Nov 2026, 12:46 AM EST), including
