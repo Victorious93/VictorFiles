@@ -1,6 +1,9 @@
 package ai.victorious.filemanager.appmgr
 
 import ai.victorious.filemanager.core.appmgr.AppComponent
+import ai.victorious.filemanager.core.appmgr.AppActions
+import ai.victorious.filemanager.core.appmgr.AppListRow
+import ai.victorious.filemanager.core.appmgr.ApkExport
 import ai.victorious.filemanager.core.appmgr.AppOpCatalog
 import ai.victorious.filemanager.core.appmgr.BatchOpsPlus
 import ai.victorious.filemanager.core.appmgr.DexClassLister
@@ -66,6 +69,35 @@ class AppManagerService(private val context: Context, private val privilege: Pri
         val versionName: String?,
         val versionCode: Long,
         val uid: Int,
+        val sizeBytes: Long = 0,
+        val firstInstallMs: Long = 0,
+        val lastUpdateMs: Long = 0,
+        val apkPaths: List<String> = emptyList(),
+    ) {
+        fun row() = AppListRow(packageName, label, isSystem, sizeBytes, firstInstallMs, lastUpdateMs)
+    }
+
+    /** Everything the detail page shows. Read with plain PackageManager calls, no privilege needed. */
+    data class AppDetails(
+        val packageName: String,
+        val label: String,
+        val versionName: String?,
+        val versionCode: Long,
+        val minSdk: Int?,
+        val targetSdk: Int,
+        val uid: Int,
+        val isSystem: Boolean,
+        val isUpdatedSystem: Boolean,
+        val enabled: Boolean,
+        val debuggable: Boolean,
+        val sizeBytes: Long,
+        val firstInstallMs: Long,
+        val lastUpdateMs: Long,
+        val installer: String?,
+        val apkPaths: List<String>,
+        val dataDir: String?,
+        val nativeLibDir: String?,
+        val hasLauncher: Boolean,
     )
 
     fun listApps(includeSystem: Boolean = true): List<InstalledApp> {
@@ -74,6 +106,7 @@ class AppManagerService(private val context: Context, private val privilege: Pri
             val sys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             if (!includeSystem && sys) return@mapNotNull null
             val pi = runCatching { pm.getPackageInfo(ai.packageName, 0) }.getOrNull()
+            val paths = apkPathsOf(ai)
             InstalledApp(
                 ai.packageName,
                 runCatching { pm.getApplicationLabel(ai).toString() }.getOrDefault(ai.packageName),
@@ -82,9 +115,102 @@ class AppManagerService(private val context: Context, private val privilege: Pri
                 pi?.versionName,
                 if (Build.VERSION.SDK_INT >= 28) pi?.longVersionCode ?: 0 else @Suppress("DEPRECATION") pi?.versionCode?.toLong() ?: 0,
                 ai.uid,
+                sizeBytes = paths.sumOf { runCatching { File(it).length() }.getOrDefault(0L) },
+                firstInstallMs = pi?.firstInstallTime ?: 0L,
+                lastUpdateMs = pi?.lastUpdateTime ?: 0L,
+                apkPaths = paths,
             )
         }.sortedBy { it.label.lowercase() }
     }
+
+    private fun apkPathsOf(ai: ApplicationInfo): List<String> =
+        (listOfNotNull(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList())).filter { File(it).isFile }
+
+    /** Full detail for one package. Throws if it is not installed. */
+    fun details(pkg: String): AppDetails {
+        val pi = pm.getPackageInfo(pkg, PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        val ai = pi.applicationInfo ?: error("No application info for $pkg")
+        val paths = apkPathsOf(ai)
+        val installer = runCatching {
+            if (Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(pkg).installingPackageName
+            else @Suppress("DEPRECATION") pm.getInstallerPackageName(pkg)
+        }.getOrNull()
+        return AppDetails(
+            packageName = pkg,
+            label = runCatching { pm.getApplicationLabel(ai).toString() }.getOrDefault(pkg),
+            versionName = pi.versionName,
+            versionCode = if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong(),
+            minSdk = if (Build.VERSION.SDK_INT >= 24) ai.minSdkVersion else null,
+            targetSdk = ai.targetSdkVersion,
+            uid = ai.uid,
+            isSystem = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+            isUpdatedSystem = (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0,
+            enabled = ai.enabled,
+            debuggable = (ai.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+            sizeBytes = paths.sumOf { runCatching { File(it).length() }.getOrDefault(0L) },
+            firstInstallMs = pi.firstInstallTime,
+            lastUpdateMs = pi.lastUpdateTime,
+            installer = installer,
+            apkPaths = paths,
+            dataDir = ai.dataDir,
+            nativeLibDir = ai.nativeLibraryDir,
+            hasLauncher = pm.getLaunchIntentForPackage(pkg) != null,
+        )
+    }
+
+    // ---- single-app actions that work without privilege (system intents) ----
+
+    /** Opens the app's launcher activity. Reuses the Backup tab's helper. */
+    fun launch(pkg: String) = ai.victorious.filemanager.apps.AppBackupService(context, privilege).openApp(pkg)
+
+    /** Opens Android's own App info page (force stop, disable, clear storage live there too). */
+    fun openSystemAppInfo(pkg: String) = ai.victorious.filemanager.apps.AppBackupService(context, privilege).appInfoSettings(pkg)
+
+    /** Opens Android's uninstall prompt. Used when neither Root nor Shizuku is ready. */
+    fun systemUninstall(pkg: String) = ai.victorious.filemanager.apk.ApkInstaller.uninstall(context, pkg)
+
+    /** Silent uninstall through Root/Shizuku. System apps are removed for this user only. */
+    fun planUninstallOne(pkg: String, isSystem: Boolean, keepData: Boolean) =
+        AppActions.uninstall(pkg, isSystem, keepData).also { requireElevated("uninstall silently") }
+
+    /** Writes the app's APK (or an .apks zip of base + splits) to [out]. Returns the bytes written. */
+    private fun writeApkTo(paths: List<String>, out: java.io.OutputStream): Long {
+        require(paths.isNotEmpty()) { "APK path is not readable" }
+        if (paths.size == 1) return File(paths[0]).inputStream().use { it.copyTo(out) }
+        var total = 0L
+        val names = ApkExport.bundleEntryNames(paths)
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            paths.forEachIndexed { i, p ->
+                zip.putNextEntry(java.util.zip.ZipEntry(names[i]))
+                total += File(p).inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        return total
+    }
+
+    /** Extracts the APK into a folder the user picked (SAF tree). Returns the new file name. */
+    fun extractApk(pkg: String, tree: android.net.Uri): String {
+        val d = details(pkg)
+        val name = ApkExport.fileName(d.label, pkg, d.versionName, d.apkPaths.size)
+        val dir = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, tree) ?: error("Cannot open that folder")
+        val mime = if (d.apkPaths.size > 1) "application/octet-stream" else "application/vnd.android.package-archive"
+        dir.findFile(name)?.delete()
+        val doc = dir.createFile(mime, name) ?: error("Cannot create $name in that folder")
+        context.contentResolver.openOutputStream(doc.uri)?.use { writeApkTo(d.apkPaths, it) } ?: error("Cannot write $name")
+        return doc.name ?: name
+    }
+
+    /** Copies the APK into the app cache and opens the share sheet. Call the copy off the main thread. */
+    fun prepareShareApk(pkg: String): File {
+        val d = details(pkg)
+        val dir = File(context.cacheDir, "apk-share").apply { deleteRecursively(); mkdirs() }
+        val f = File(dir, ApkExport.fileName(d.label, pkg, d.versionName, d.apkPaths.size))
+        f.outputStream().use { writeApkTo(d.apkPaths, it) }
+        return f
+    }
+
+    fun shareFile(f: File) = ai.victorious.filemanager.apk.ApkInstaller.share(context, listOf(f))
 
     fun components(pkg: String): List<AppComponent> {
         val flags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
