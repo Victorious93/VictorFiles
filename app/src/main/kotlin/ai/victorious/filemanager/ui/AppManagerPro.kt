@@ -3,6 +3,14 @@ package ai.victorious.filemanager.ui
 import ai.victorious.filemanager.FileManagerApplication
 import ai.victorious.filemanager.appmgr.AppManagerService
 import ai.victorious.filemanager.core.appmgr.AppOpsManagerOps
+import ai.victorious.filemanager.core.appmgr.AppActions
+import ai.victorious.filemanager.core.appmgr.AppFilter
+import ai.victorious.filemanager.core.appmgr.AppInfoFormat
+import ai.victorious.filemanager.core.appmgr.AppListing
+import ai.victorious.filemanager.core.appmgr.AppSort
+import ai.victorious.filemanager.core.storage.StorageAnalyzer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import ai.victorious.filemanager.core.appmgr.AppProfile
 import ai.victorious.filemanager.core.appmgr.ProfileSchedule
 import ai.victorious.filemanager.core.appmgr.ProfileActions
@@ -205,12 +213,22 @@ private fun AppsTab(service: AppManagerService, onEvent: (UiEvent) -> Unit) {
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var detail by remember { mutableStateOf<AppManagerService.InstalledApp?>(null) }
     var plan by remember { mutableStateOf<BatchPlan?>(null) }
-    var userOnly by remember { mutableStateOf(true) }
+    var filter by remember { mutableStateOf(AppFilter.USER) }
+    var sort by remember { mutableStateOf(AppSort.NAME) }
+    var ascending by remember { mutableStateOf(true) }
     var installing by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    fun reload() = scope.launch { apps = withContext(Dispatchers.IO) { service.listApps(includeSystem = !userOnly) } }
-    LaunchedEffect(userOnly) { reload() }
+    fun reload() = scope.launch { apps = withContext(Dispatchers.IO) { service.listApps(includeSystem = true) } }
+    LaunchedEffect(Unit) { reload() }
     fun run(p: BatchPlan) { plan = p }
+    /** Runs a plan the user already confirmed in its own dialog (single-app uninstall). */
+    fun runConfirmed(p: BatchPlan) {
+        scope.launch {
+            val err = withContext(Dispatchers.IO) { service.execute(p) }
+            onEvent(UiEvent.ShowMessage(if (err == null) "${p.title}: done" else "${p.title}: $err"))
+            reload()
+        }
+    }
     fun go() {
         val p = plan ?: return; plan = null
         scope.launch {
@@ -222,8 +240,13 @@ private fun AppsTab(service: AppManagerService, onEvent: (UiEvent) -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(query, { query = it }, label = { Text("Search") }, modifier = Modifier.weight(1f), singleLine = true)
-            FilterChip(userOnly, { userOnly = !userOnly }, label = { Text(if (userOnly) "User" else "All") })
             GatedButton("Install…", PrivilegeStatus.Need.ELEVATED, service, onEvent) { installing = true }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppFilter.entries.forEach { f -> FilterChip(filter == f, { filter = f }, label = { Text(f.label) }) }
+            Text("Sort:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 8.dp))
+            AppSort.entries.forEach { o -> FilterChip(sort == o, { sort = o }, label = { Text(o.label) }) }
+            FilterChip(true, { ascending = !ascending }, label = { Text(if (ascending) "↑ Low to high" else "↓ High to low") })
         }
         if (selected.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -251,7 +274,11 @@ private fun AppsTab(service: AppManagerService, onEvent: (UiEvent) -> Unit) {
                 }) { Text("Backup APKs") }
             }
         }
-        val rows = apps.filter { query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true) }
+        val rows = remember(apps, query, filter, sort, ascending) {
+            val byPkg = apps.associateBy { it.packageName }
+            AppListing.apply(apps.map { it.row() }, query, filter, sort, ascending).mapNotNull { byPkg[it.packageName] }
+        }
+        Text("${rows.size} apps", style = MaterialTheme.typography.labelSmall)
         LazyColumn(Modifier.weight(1f)) {
             items(rows, key = { it.packageName }) { a ->
                 Row(Modifier.fillMaxWidth().clickable { detail = a }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -260,14 +287,19 @@ private fun AppsTab(service: AppManagerService, onEvent: (UiEvent) -> Unit) {
                     }, label = { Text(if (a.packageName in selected) "✓" else " ") })
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         Text(a.label, style = MaterialTheme.typography.titleSmall)
-                        Text("${a.packageName} · v${a.versionName ?: "?"} · ${if (a.enabled) "enabled" else "disabled"}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "${a.packageName} · v${a.versionName ?: "?"} · ${StorageAnalyzer.human(a.sizeBytes)}" +
+                                (if (a.isSystem) " · system" else "") + (if (a.enabled) "" else " · disabled"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
         }
     }
     if (installing) InstallDialog(service, onEvent, onPlan = { run(it) }, onDismiss = { installing = false })
-    detail?.let { a -> AppDetailDialog(a, service, onEvent, onPlan = { run(it) }, onClose = { detail = null }) }
+    detail?.let { a -> AppDetailDialog(a, service, onEvent, onPlan = { run(it) }, onRunConfirmed = { runConfirmed(it) }, onClose = { detail = null }) }
     ConfirmPlan(plan, onConfirm = ::go, onDismiss = { plan = null })
 }
 
@@ -277,9 +309,32 @@ private fun AppDetailDialog(
     service: AppManagerService,
     onEvent: (UiEvent) -> Unit,
     onPlan: (BatchPlan) -> Unit,
+    onRunConfirmed: (BatchPlan) -> Unit,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    var info by remember { mutableStateOf<AppManagerService.AppDetails?>(null) }
+    var askUninstall by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val elevated = remember { service.needsPrivilege() }
+    fun msg(t: String) = onEvent(UiEvent.ShowMessage(t))
+    /** With Root/Shizuku: plan + confirm. Without: open Android's App info page, where the same button lives. */
+    fun privOrSettings(what: String, plan: () -> BatchPlan) {
+        if (elevated) runCatching { onPlan(plan()) }.onFailure { msg(it.message ?: "") }
+        else {
+            runCatching { service.openSystemAppInfo(a.packageName) }
+            msg("No Root or Shizuku, so Android's App info page is open. Use "$what" there.")
+        }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { service.extractApk(a.packageName, tree) } }
+                .onSuccess { msg("Saved $it") }.onFailure { msg("Extract failed: ${it.message}") }
+            busy = false
+        }
+    }
     var comps by remember { mutableStateOf<List<ai.victorious.filemanager.core.appmgr.AppComponent>>(emptyList()) }
     var perms by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
     var trackers by remember { mutableStateOf<List<TrackerHit>>(emptyList()) }
@@ -288,6 +343,7 @@ private fun AppDetailDialog(
     var newOp by remember { mutableStateOf("") }
     LaunchedEffect(a.packageName) {
         withContext(Dispatchers.IO) {
+            info = runCatching { service.details(a.packageName) }.getOrNull()
             comps = service.components(a.packageName)
             perms = service.permissions(a.packageName)
             ops = service.appOps(a.packageName)
@@ -301,6 +357,33 @@ private fun AppDetailDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(a.packageName, style = MaterialTheme.typography.bodySmall)
+                AppInfoBlock(info)
+                if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Actions", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(enabled = info?.hasLauncher != false, onClick = {
+                        runCatching { service.launch(a.packageName) }.onFailure { msg(it.message ?: "Cannot open") }
+                    }) { Text("Launch") }
+                    TextButton(onClick = { runCatching { service.openSystemAppInfo(a.packageName) }.onFailure { msg(it.message ?: "") } }) { Text("App info") }
+                    TextButton(onClick = { privOrSettings("Force stop") { service.planForceStop(listOf(a.packageName)) } }) { Text("Force stop") }
+                    if (a.enabled) TextButton(onClick = { privOrSettings("Disable") { service.planDisable(listOf(a.packageName)) } }) { Text("Disable") }
+                    else TextButton(onClick = { privOrSettings("Enable") { service.planEnable(listOf(a.packageName)) } }) { Text("Enable") }
+                    TextButton(onClick = { askUninstall = true }) { Text("Uninstall", color = MaterialTheme.colorScheme.error) }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { privOrSettings("Clear cache") { service.planClearCache(listOf(a.packageName)) } }) { Text("Clear cache") }
+                    TextButton(onClick = { privOrSettings("Clear storage") { service.planClearData(a.packageName) } }) { Text("Clear data", color = MaterialTheme.colorScheme.error) }
+                    TextButton(enabled = !busy, onClick = { pickFolder.launch(null) }) { Text("Extract APK…") }
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            withContext(Dispatchers.IO) { runCatching { service.prepareShareApk(a.packageName) } }
+                                .onSuccess { f -> runCatching { service.shareFile(f) }.onFailure { msg(it.message ?: "Cannot share") } }
+                                .onFailure { msg("Share failed: ${it.message}") }
+                            busy = false
+                        }
+                    }) { Text("Share APK") }
+                }
                 Text(
                     when (val l = libs) {
                         null -> "Scanning code for trackers and libraries…"
@@ -310,12 +393,6 @@ private fun AppDetailDialog(
                 )
                 Text("Components: ${comps.size} · Trackers: ${trackers.size} · Permissions: ${perms.size}")
                 if (trackers.isNotEmpty()) Text("Trackers: " + trackers.joinToString { it.tracker.name }, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { runCatching { onPlan(service.planDisable(listOf(a.packageName))) }.onFailure { onEvent(UiEvent.ShowMessage(it.message ?: "")) } }) { Text("Disable") }
-                    TextButton(onClick = { runCatching { onPlan(service.planEnable(listOf(a.packageName))) }.onFailure { onEvent(UiEvent.ShowMessage(it.message ?: "")) } }) { Text("Enable") }
-                    TextButton(onClick = { runCatching { onPlan(service.planForceStop(listOf(a.packageName))) }.onFailure { onEvent(UiEvent.ShowMessage(it.message ?: "")) } }) { Text("Stop") }
-                    TextButton(onClick = { runCatching { onPlan(service.planClearData(a.packageName)) }.onFailure { onEvent(UiEvent.ShowMessage(it.message ?: "")) } }) { Text("Clear data") }
-                }
                 TextButton(onClick = { runCatching { onPlan(service.planBlockTrackers(a.packageName)) }.onFailure { onEvent(UiEvent.ShowMessage(it.message ?: "")) } }) {
                     Text("Block tracker components (${trackers.size})")
                 }
@@ -377,6 +454,88 @@ private fun AppDetailDialog(
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
     )
+    if (askUninstall) UninstallConfirm(
+        a = a, elevated = elevated,
+        onDismiss = { askUninstall = false },
+        onConfirm = { keepData ->
+            askUninstall = false
+            if (elevated) {
+                runCatching { service.planUninstallOne(a.packageName, a.isSystem, keepData) }
+                    .onSuccess { onRunConfirmed(it); onClose() }.onFailure { msg(it.message ?: "") }
+            } else if (a.isSystem) {
+                runCatching { service.openSystemAppInfo(a.packageName) }
+                msg("System apps can only be removed with Root or Shizuku. Android's App info page is open instead.")
+            } else {
+                runCatching { service.systemUninstall(a.packageName) }.onFailure { msg(it.message ?: "") }
+                onClose()
+            }
+        },
+    )
+}
+
+/** Uninstall confirm. System apps get the keep-data choice and are removed for this user only. */
+@Composable
+private fun UninstallConfirm(a: AppManagerService.InstalledApp, elevated: Boolean, onDismiss: () -> Unit, onConfirm: (keepData: Boolean) -> Unit) {
+    var keepData by remember { mutableStateOf(a.isSystem) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Uninstall ${a.label}?") },
+        text = {
+            Column {
+                Text(
+                    when {
+                        a.isSystem && elevated -> "This is a system app. It will be removed for this user only. You can bring it back later with Restore."
+                        a.isSystem -> "This is a system app. Removing it needs Root or Shizuku, so Android's App info page will open instead."
+                        elevated -> "The app will be removed now through Root or Shizuku."
+                        else -> "Android will ask you once more before it removes the app."
+                    },
+                )
+                if (elevated) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(keepData, { keepData = it })
+                        Text("Keep app data and cache")
+                    }
+                    val cmd = runCatching { AppActions.uninstall(a.packageName, a.isSystem, keepData).commands.first() }.getOrDefault("")
+                    Text(cmd, style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(keepData) }) { Text("Uninstall", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Version, SDK, size, dates and paths for the detail page. */
+@Composable
+private fun AppInfoBlock(d: AppManagerService.AppDetails?) {
+    if (d == null) { Text("Loading app info…", style = MaterialTheme.typography.bodySmall); return }
+    val fmt = remember { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US) }
+    fun date(ms: Long) = if (ms > 0) fmt.format(java.util.Date(ms)) else "?"
+    val lines = buildList {
+        add("Version" to "${d.versionName ?: "?"} (${d.versionCode})")
+        add("Target SDK" to AppInfoFormat.sdk(d.targetSdk))
+        add("Min SDK" to AppInfoFormat.sdk(d.minSdk))
+        add("Size (APK)" to StorageAnalyzer.human(d.sizeBytes) + if (d.apkPaths.size > 1) " · ${d.apkPaths.size} split APKs" else "")
+        add("Type" to buildString {
+            append(if (d.isSystem) "System" else "User")
+            if (d.isUpdatedSystem) append(" (updated)")
+            append(if (d.enabled) " · enabled" else " · disabled")
+            if (d.debuggable) append(" · debuggable")
+        })
+        add("UID" to d.uid.toString())
+        add("Installed" to date(d.firstInstallMs))
+        add("Updated" to date(d.lastUpdateMs))
+        add("Installer" to (d.installer ?: "unknown"))
+        d.apkPaths.forEachIndexed { i, p -> add((if (i == 0) "APK" else "Split $i") to p) }
+        d.dataDir?.let { add("Data" to it) }
+        d.nativeLibDir?.let { add("Native libs" to it) }
+    }
+    lines.forEach { (k, v) ->
+        Row(Modifier.fillMaxWidth()) {
+            Text(k, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(v, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable
