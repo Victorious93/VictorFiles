@@ -114,3 +114,24 @@ Still written from the public feature list only. No App Manager code, strings or
   It is downloaded by the user on demand, stored as a separate file, and credited in the UI
   ("Tracker data © Exodus Privacy, ODbL 1.0"). Exodus' own software (AGPL) is not used.
 - The built-in tracker and library prefix lists were written for this project from public SDK package names.
+
+## Added in the third pass (detail page and single-app actions)
+
+Written by Victorious from scratch. No App Manager code, strings or data.
+
+1. **Apps list filters and sort.** User / System / All, search by name or package, and sort by
+   Name, Size, Installed or Updated date (low to high or high to low). Each row shows its APK size.
+   Logic is in `core/.../appmgr/AppListing.kt` (unit tested).
+2. **App detail page.** Version, target and min SDK, APK size, split count, user/system, UID,
+   install and update dates, installer, APK and split paths, data and native lib folders. The
+   existing components (activities, services, receivers, providers), permissions and app ops lists stay.
+3. **Single-app actions:** Launch, App info (Android's page), Force stop, Enable/Disable, Uninstall,
+   Clear cache, Clear data, **Extract APK…** to a folder you pick, and **Share APK**. Apps with
+   splits are saved and shared as one `.apks` file (base + splits), which the installer here can read.
+4. **Uninstall with keep data.** User apps: `pm uninstall [-k] <pkg>`. System apps are removed
+   for this user only: `pm uninstall [-k] --user 0 <pkg>` (keep data is on by default). Use Restore to bring one back.
+5. **Works without Root or Shizuku.** Force stop, enable/disable and clearing open Android's App
+   info page instead. Uninstall of a user app opens Android's uninstall prompt. System apps need Root or Shizuku.
+
+Every destructive action (uninstall, clear data, disable) shows a confirm dialog first. With Root or
+Shizuku it lists the exact command.
