@@ -1,0 +1,37 @@
+# CLAUDE.md — VictorFiles
+
+VictorFiles (formerly File-Manager) is a standalone Android file manager with power tools: editors, archives, APK tools, network and cloud drives, a terminal, root and Shizuku. Package `ai.victorious.filemanager` (debug: `ai.victorious.filemanager.debug`). The [README](README.md) and [docs/](docs/) are thorough; this file is the short version for agents.
+
+## Non-negotiables
+
+- **Standalone.** No companion app is required. DroidCommand AI is optional, and removing it disables nothing.
+- **No AI of its own.** No built-in assistant and nowhere to enter an AI endpoint or key.
+- **Off by default:** root, Shizuku, external control, the built-in FTP, SFTP and web servers. Keep it that way.
+- **Fleet bridge** ([docs/FLEET_BRIDGE.md](docs/FLEET_BRIDGE.md)): an optional EXTERNAL_NODE over Messenger and the JSON envelope, not a bound companion. Private operations require a verified caller pin (PR #74). Media folder access is scoped to exact folders the owner picked ([docs/SCOPED_MEDIA_FOLDER_GRANTS.md](docs/SCOPED_MEDIA_FOLDER_GRANTS.md)); never widen it to blanket file access.
+- **Signing** ([docs/SIGNING.md](docs/SIGNING.md)): VictorFiles has its own debug and release keystores, never the shared fleet key. Never commit a keystore or its passwords, and never print them.
+- Plugins and scripts are declarative; no dex or class loading.
+
+## Modules
+
+- `:core`: pure JVM logic (paths, `FileIo`, operation queue and undo, trash, search, archives, networking, fleet envelope). Unit-tested without an emulator.
+- `:app`: Jetpack Compose and Material 3 UI, services, the Messenger bridge.
+- `:ffmpeg-decoder`: the Media3 FFmpeg decoder; its native part builds only when the FFmpeg libraries are present ([docs/FFMPEG_MEDIA.md](docs/FFMPEG_MEDIA.md)).
+
+## Build and test
+
+JDK 17 and Android SDK platform 35.
+
+```sh
+./gradlew :core:test :app:testDebugUnitTest   # unit tests, no device
+./gradlew :app:lintDebug                      # lint, fails on errors
+./gradlew :app:assembleDebug                  # debug APK
+```
+
+CI (`.github/workflows/ci.yml`) runs those plus an API 34 emulator smoke test ([docs/TESTING.md](docs/TESTING.md)). Pre-releases are published by hand ([docs/RELEASING.md](docs/RELEASING.md)).
+
+## Where it stands
+
+- Version `0.1.1`. Pre-releases are debug-signed and not device-tested.
+- The last `main` run (2026-12-12, `bf5bc13`) failed only in **Android lint**, because Maven Central answered 429 (too many requests) while Gradle fetched lint's dependencies. The same commit passed on its PR branch. It is not a code failure; the next run should pass.
+
+*Victorious Framework*
