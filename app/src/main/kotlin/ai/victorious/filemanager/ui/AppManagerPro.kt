@@ -323,7 +323,7 @@ private fun AppDetailDialog(
         if (elevated) runCatching { onPlan(plan()) }.onFailure { msg(it.message ?: "") }
         else {
             runCatching { service.openSystemAppInfo(a.packageName) }
-            msg("No Root or Shizuku, so Android's App info page is open. Use "$what" there.")
+            msg("No Root or Shizuku, so Android's App info page is open. Use \"$what\" there.")
         }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
