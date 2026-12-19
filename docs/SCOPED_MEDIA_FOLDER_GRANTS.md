@@ -25,3 +25,27 @@ rechecks active local grants while displayed. It uses a worker because Androidâ€
 containment check cannot itself be interrupted. No bridge method exists and no attachment bytes
 are opened. Test coverage uses a synthetic provider, not any user's files. Real paired-device
 providers, approved bridge delivery, and outbound review remain separate release gates.
+
+## Internal bounded attachment preparation (2026-12-19)
+
+The metadata reader can now mint an opaque, grant-bound file handle **only** if the
+owner grant contains both `BROWSE_METADATA` and `PREPARE_REVIEWED_ATTACHMENT`.
+The current Settings picker still registers browse-only grants; there is no new
+UI or bridge operation exposing attachment bytes. The private preparation method
+rejects folder handles, foreign grants, wrong callers/scopes, and rechecks access
+and root/selected-parent containment before and after reading the exact SAF document.
+Handle eviction/forget, expiry, revocation, Android access loss, or cancellation
+observed during preparation discards the result. The adapter refuses directories,
+checks current display metadata, reads no more than 128 KiB plus one byte to detect
+oversize, closes the descriptor and stream, and returns only in-memory bytes and
+display name/declared MIME, not a path or URI. A rename detected at read time refuses
+the selection. Provider containment is still unavailable below API 29.
+
+The new method does not validate the encoded media, authorize a recipient, or send.
+The central DroidCommand-AI attachment validator, its individually revocable
+conversation permissions, recipient-bound approval, authenticated transport, and
+VictorSMS's explicit review remain necessary before any handoff. The result must
+not be cached or logged. A provider or permission change that occurs entirely
+between checks is not proven detected. The seven added regression tests use fake
+provider data and streams; Gradle/Android/device validation is pending CI and
+physical hardware respectively.
