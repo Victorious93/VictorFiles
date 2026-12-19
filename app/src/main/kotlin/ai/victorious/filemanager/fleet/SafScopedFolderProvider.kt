@@ -10,7 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import androidx.annotation.WorkerThread
 
-/** Android provider adapter for local metadata only; never use the file manager's broad FileIo. */
+/** Android provider adapter for scoped local reads; never use the file manager's broad FileIo. */
 internal class SafScopedFolderProvider(private val resolver: ContentResolver) : ScopedFolderMetadata.Provider<Uri> {
     override fun rootId(tree: Uri): String = DocumentsContract.getTreeDocumentId(tree)
 
@@ -53,6 +53,37 @@ internal class SafScopedFolderProvider(private val resolver: ContentResolver) : 
                     }
                 }
             }
+        }
+    }
+
+    @WorkerThread
+    override fun readFile(
+        tree: Uri,
+        providerId: String,
+        expectedName: String,
+        limit: Int,
+        cancellation: FolderReadCancellation,
+    ): ScopedFolderMetadata.PreparedFile? {
+        if (Build.VERSION.SDK_INT < 29 || cancellation.isCancelled || limit !in 1..ScopedFolderMetadata.MAX_ATTACHMENT_BYTES) return null
+        val target = DocumentsContract.buildDocumentUriUsingTree(tree, providerId)
+        val signal = CancellationSignal()
+        val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        return cancellation.onCancel(signal::cancel).use {
+            val metadata = resolver.query(target, columns, null, null, null, signal)?.use { row ->
+                if (!row.moveToFirst()) return null
+                val name = row.getString(row.getColumnIndexOrThrow(columns[0])).orEmpty()
+                val mime = row.getString(row.getColumnIndexOrThrow(columns[1])).orEmpty()
+                if (row.moveToNext() || name != expectedName || mime.isBlank() || mime == Document.MIME_TYPE_DIR) return null
+                name to mime
+            } ?: return null
+            if (cancellation.isCancelled) return null
+            val bytes = resolver.openAssetFileDescriptor(target, "r", signal)?.use { file ->
+                if (cancellation.isCancelled || file.length > limit) return null
+                file.createInputStream().use { input ->
+                    ScopedFolderMetadata.readBounded(input, limit, cancellation)
+                }
+            } ?: return null
+            if (cancellation.isCancelled) null else ScopedFolderMetadata.PreparedFile(metadata.first, metadata.second, bytes)
         }
     }
 }
