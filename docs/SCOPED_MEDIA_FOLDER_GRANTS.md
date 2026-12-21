@@ -1,6 +1,6 @@
 # Scoped media folder grants: owner picker integration checkpoint
 
-The File-Manager app has an owner-only folder picker in Settings → Fleet, an internal Android tree adapter, and a grant registry. This checkpoint does not expose files, add any bridge operation, or change existing legacy requests.
+The File-Manager app has an owner-only folder picker in Settings → Fleet, an internal Android tree adapter, and a grant registry. Local picker and preview do not expose files to the bridge or change legacy requests. Scoped opaque grant discovery is described below.
 
 - The adapter admits only a `content://` Storage Access Framework tree URI for which Android currently grants exact read access. It does not retain the system permission beyond Android’s picker grant lifetime; it never takes persistent permission or releases grants another feature may own.
 - Register a grant only in the local owner flow after an explicit picker result, with a paired, verified caller and exact bot/conversation identifiers. Never accept a tree URI in a transport request.
@@ -8,7 +8,7 @@ The File-Manager app has an owner-only folder picker in Settings → Fleet, an i
 - Picker-created grants are memory-only and expire after 15 minutes, loss of the Android grant, revocation in Settings, or app process restart. No URI or file name is shown in Settings. The picker requires DroidCommand’s configured signing pin to match the installed build before and after selection.
 - Preparing an attachment does not authorize sending it. Retain the recipient-bound review and the receiving app's send approval.
 
-Still required: pass validated scope through the existing authenticated bridge, check descendant IDs using the provider, and repeat grant checks before reading and before handing data back. Then add bounded transfer with reviewed recipient verification, audit records without raw paths, safe recovery, and real Android tests. Until those parts land, this is an local owner flow, not working remote media browsing.
+Still required: pass the validated scope through the authenticated bridge for file access, check descendant IDs using the provider, and repeat grant checks before reading and before handing data back. Then add bounded transfer with reviewed recipient verification, audit records without raw paths, safe recovery, and real Android tests. Until those parts land, this is an local owner flow, not working remote media browsing.
 
 ## On-device Settings preview
 
@@ -22,8 +22,8 @@ folder handles, not exposed provider IDs, paths, URI strings, or file bytes.
 Fleet Settings previews only the currently selected local grant. It shows metadata in a protected
 dialog, clears the view on screen exit or revocation, cancels obsolete provider requests, and
 rechecks active local grants while displayed. It uses a worker because Android’s synchronous
-containment check cannot itself be interrupted. No bridge method exists and no attachment bytes
-are opened. Test coverage uses a synthetic provider, not any user's files. Real paired-device
+containment check cannot itself be interrupted. No bridge folder-listing method exists and no attachment bytes
+are opened by the preview. Test coverage uses a synthetic provider, not any user's files. Real paired-device
 providers, approved bridge delivery, and outbound review remain separate release gates.
 
 ## Internal bounded attachment preparation (2026-12-19)
@@ -49,3 +49,19 @@ not be cached or logged. A provider or permission change that occurs entirely
 between checks is not proven detected. The seven added regression tests use fake
 provider data and streams; Gradle/Android/device validation is pending CI and
 physical hardware respectively.
+
+## Authenticated opaque grant discovery (2026-12-20)
+
+With external control enabled, a configured pinned DroidCommand caller can invoke
+`remote.command` with `actionRef: filemanager.scoped_media.grants.get` and exact
+string args `botId` and `conversationId`. The response contains only `grantIds`:
+opaque UUIDs for live browse grants matching that caller package, certificate,
+bot and conversation. No matching grant returns an empty array. The existing
+freshness/replay checks apply; malformed scope, unexpected args, unpinned callers
+and invocation as a macro step are refused. The toggle and envelope time are
+rechecked after discovery. Each match rechecks Android read access; no content
+provider query, path, name, provider ID or file byte is exposed. Discovery does not
+create or extend permission, and every later read must re-resolve its grant.
+Legacy `filemanager.list` remains a stub. Remote folder browsing, attachment
+transfer and the DroidCommand client are still open. Synthetic envelope tests
+were added; Android/physical counterpart validation remains pending.
