@@ -65,3 +65,24 @@ create or extend permission, and every later read must re-resolve its grant.
 Legacy `filemanager.list` remains a stub. Remote folder browsing, attachment
 transfer and the DroidCommand client are still open. Synthetic envelope tests
 were added; Android/physical counterpart validation remains pending.
+
+## Metadata-only envelope contract (2026-12-21)
+
+A core-only `ScopedMediaFolderListing` adapter now implements the proposed
+`filemanager.scoped_media.folder.list` direct `remote.command` operation with
+exact string `botId`, `conversationId`, canonical UUID `grantId`, and optional
+canonical UUID `folderHandle` (omit the handle to list the grant root).
+Results are `{limited, entries:[{displayName,directory,folderHandle?}]}` with at
+most 32 entries. Only directories carry a handle; file/attachment handles,
+provider IDs, URIs, paths and bytes are never exported. A separate reader keeps
+local preview handles out of the transport namespace. No pagination or
+attachment preparation is exposed. Unavailable grants, unsupported containment
+or foreign handles return a generic `not_found`. The pin, direct-command,
+enable, expiry and replay gates are provided by the existing envelope executor;
+grant resolution is repeated after serializing the metadata and refuses expiry
+or revocation during Android permission checks.
+
+**Not registered in the Android bridge yet.** Its provider calls must be run on
+a bounded background worker with cancellation/deadline handling and the local
+owner's revocation lifecycle connected before wiring the service. Synthetic
+envelope regressions cover the contract; CI is the first compilation/test run.
