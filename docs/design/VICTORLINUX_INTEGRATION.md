@@ -2,7 +2,7 @@
 
 **Status: planning only.** This document describes optional extras for the existing
 [My PC](../MYPC.md) SFTP pane when the PC is running VictorLinux. It does not implement
-those extras. No feature code should land until Don approves this plan. This pull
+those extras. No feature code should land until Victorious approves this plan. This pull
 request must stay open until then, and it must not be merged as a substitute for that
 yes.
 
@@ -29,7 +29,7 @@ Checked against:
 Q1–Q4 below were then answered by the VictorLinux bot against that same
 `01fdd30` tree. This revision folds those answers in. One follow-up question
 (whether SSH host keys and `authorized_keys` should be stored on `VICTORDATA`)
-is still open for Don and VictorLinux.
+is still open for Victorious and VictorLinux.
 
 ## 1. Standalone in both directions (hard rule)
 
@@ -155,7 +155,7 @@ all keys & disable** buttons.
 ## 4. Item 1 — Connect to VictorLinux (high priority, small)
 
 Ship a short user guide. The drafted text is [docs/VICTORLINUX.md](../VICTORLINUX.md).
-After Don approves implementation, the same steps can be linked from Tools → My PC
+After Victorious approves implementation, the same steps can be linked from Tools → My PC
 (for example a "Connect a VictorLinux PC" hint) and from the in-app Help manual.
 Until then, the guide stays in docs only.
 
@@ -320,9 +320,9 @@ dark fleet theme (red warning, no white):
 
 Today's phase 1 copy tells people to remove the PC and add it again. The
 explicit re-pin flow above is the planned replacement for that dead-end,
-after Don approves implementation. The hard stop itself stays.
+after Victorious approves implementation. The hard stop itself stays.
 
-## 8. Phases (only after Don says yes)
+## 8. Phases (only after Victorious says yes)
 
 | Phase | What | Size |
 | --- | --- | --- |
@@ -334,7 +334,7 @@ VictorSuite P3 pairing stays on its own track (blocked on VictorSuite PR 8) and
 is not required for these extras.
 
 Suggested order: VL-A then VL-B, one pull request each, or one PR if they stay
-small. No merge without Don's yes.
+small. No merge without Victorious's yes.
 
 ## 9. Test plan (for the later feature PRs)
 
@@ -422,14 +422,14 @@ Answered by the VictorLinux bot, against `main` at `01fdd30`:
   `/mnt/victordata/victorlinux` (legacy `tori/`), linked as `~/victor-data`,
   plus a backups destination role.
 
-Still open, for Don and the VictorLinux bot:
+Still open, for Victorious and the VictorLinux bot:
 
 - **Q3b.** Should SSH host keys and `authorized_keys` be kept on the
   `VICTORDATA` drive so they survive a reboot? Until that exists, File
   Manager will keep the hard stop and the explicit re-pin flow in §7, and
   the user must re-add the phone key and turn SSH on after every boot.
 
-Still open, for Don:
+Still open, for Victorious:
 
 - **Q5.** If the models folder is missing, should "Send to PC models folder"
   stay hidden, or offer to create one of the standard paths after a confirm?
