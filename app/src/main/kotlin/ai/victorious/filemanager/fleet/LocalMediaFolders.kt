@@ -4,6 +4,7 @@ import ai.victorious.filemanager.core.fleet.CallerDecision
 import ai.victorious.filemanager.core.fleet.CallerPolicy
 import ai.victorious.filemanager.core.fleet.OwnerFolderPreview
 import ai.victorious.filemanager.core.fleet.ScopedFolderMetadata
+import ai.victorious.filemanager.core.fleet.ScopedMediaGrantDiscovery
 import ai.victorious.filemanager.core.fleet.ScopedMediaFolderGrants.Scope
 import ai.victorious.filemanager.core.fleet.ScopedMediaFolderGrants.Use
 import android.content.Context
@@ -13,11 +14,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
-/** App-wide local owner flow. Settings may preview metadata; no bridge registration. */
+/** App-wide local owner flow. The bridge can discover only exact-scope opaque grant IDs. */
 internal class LocalMediaFolders(context: Context, private val policy: CallerPolicy) {
     private val app = context.applicationContext
     private val callers = CallerResolver(app.packageManager)
     private val grants = pickedMediaTrees(app)
+    val discoveryOp = ScopedMediaGrantDiscovery.op(grants)
     private val targets = setOf(DCA_RELEASE, DCA_DEBUG)
     private val use = Use.BROWSE_METADATA
     val preview = OwnerFolderPreview(ScopedFolderMetadata(grants, SafScopedFolderProvider(app.contentResolver)), ::authorizePreview)

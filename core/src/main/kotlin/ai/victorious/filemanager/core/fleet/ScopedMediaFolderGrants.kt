@@ -59,6 +59,19 @@ class ScopedMediaFolderGrants<Tree : Any>(
         return grant.tree
     }
 
+    /** Discover opaque browse-grant IDs only. Each subsequent operation must resolve the grant again. */
+    @Synchronized
+    fun discoverBrowseGrants(caller: CallerDecision, scope: Scope): List<UUID> {
+        val actor = pinnedActor(caller) ?: return emptyList()
+        val candidates = grants.entries.filter { (_, grant) ->
+            grant.actor == actor && grant.scope == scope && Use.BROWSE_METADATA in grant.uses
+        }.map { it.key }
+        return candidates.filter { id ->
+            resolve(id, caller, scope, Use.BROWSE_METADATA) != null &&
+                grants[id]?.let { monotonicMillis() in 0L until it.expiresAt } == true
+        }
+    }
+
     /** Local owner flow only. Does not release Android permissions another feature may own. */
     @Synchronized
     fun revoke(id: UUID): Boolean = grants.remove(id) != null
