@@ -145,6 +145,7 @@ outer `request_id` (not repeated):
 | `macro.step` | action | true | false | One step; echoes `macroId`/`stepIndex`/`onError` + `result` |
 | `macro.run` | action | true | false | Sequential, per-step `{index, op, onError, status: ok\|error\|skipped\|validated, result?, error?}`; `status: completed\|completed_with_errors\|aborted`; `rollback:false` (never promised) |
 | `filemanager.status` | read | true | false | Legacy status object, reachable via `remote.command` |
+| `filemanager.scoped_media.folder.list` | read | true | false | Direct pinned `remote.command` only. Exact botId/conversationId/grantId and optional opaque folderHandle; max 32 metadata rows, no paths, provider IDs or bytes. Single-flight background worker, maximum 10s. |
 | `filemanager.scoped_media.grants.get` | read | true | false | Direct `remote.command` only, verified pin required. Exact string `botId` and `conversationId`; returns only live matching browse `grantIds` (opaque UUIDs). No names, paths or bytes; never creates grants. |
 | `media.play`, `media.pause`, `media.toggle`, `media.next`, `media.prev`, `media.seek{positionMs}`, `media.seekBy{deltaMs}`, `media.volume{level}`, `media.state` | action (state: read) | true | false | Media Pro (`docs/MEDIA_PRO.md`). Idle → `no_session`. `capability_off` only when no player is wired. |
 
