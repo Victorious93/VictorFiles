@@ -11,8 +11,7 @@ import java.util.UUID
 /**
  * Pinned direct-command metadata contract. Construct a separate reader for
  * bridge use: local preview handles cannot be submitted to this reader.
- * The Android service must supply bounded background execution before
- * registering this operation in production.
+ * A production adapter supplies the cancellation token from its bounded read worker.
  */
 class ScopedMediaFolderListing<Tree : Any>(
     private val grants: ScopedMediaFolderGrants<Tree>,
@@ -31,7 +30,7 @@ class ScopedMediaFolderListing<Tree : Any>(
 
     fun forget(grantId: UUID) = metadata.forget(grantId)
 
-    private fun list(caller: CallerDecision, args: JsonObject): JsonObject {
+    private fun list(caller: CallerDecision, args: JsonObject, cancellation: FolderReadCancellation): JsonObject {
         val required = setOf("botId", "conversationId", "grantId")
         if (args.keys != required && args.keys != required + "folderHandle") {
             throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "exact scope and grant ID required")
@@ -55,7 +54,7 @@ class ScopedMediaFolderListing<Tree : Any>(
         }
         val grant = uuid("grantId")
         val folder = if ("folderHandle" in args) uuid("folderHandle") else null
-        val snapshot = metadata.list(grant, caller, scope, folder, includeAttachmentHandles = false)
+        val snapshot = metadata.list(grant, caller, scope, folder, cancellation, includeAttachmentHandles = false)
             ?: unavailable()
         val result = buildJsonObject {
             put("limited", JsonPrimitive(snapshot.limited))
@@ -69,7 +68,7 @@ class ScopedMediaFolderListing<Tree : Any>(
         }
         // Recheck after constructing the reply; do not make the opaque handle a
         // bearer credential or leak why a particular grant was unavailable.
-        if (grants.resolve(grant, caller, scope, Use.BROWSE_METADATA) == null) unavailable()
+        if (cancellation.isCancelled || grants.resolve(grant, caller, scope, Use.BROWSE_METADATA) == null || cancellation.isCancelled) unavailable()
         return result
     }
 
