@@ -193,7 +193,7 @@ class EnvelopeExecutor(
         return when (op) {
             EnvelopeOp.CAPABILITIES_GET -> capabilities(enabled, decision)
             EnvelopeOp.NODE_STATUS_GET -> statusResult(env.params)
-            EnvelopeOp.REMOTE_COMMAND -> invoke(env.actionRef, env.params, env)
+            EnvelopeOp.REMOTE_COMMAND -> invoke(env.actionRef, env.params, env, decision)
             EnvelopeOp.MACRO_STEP -> buildJsonObject {
                 put("macroId", JsonPrimitive(env.macroId))
                 put("stepIndex", JsonPrimitive(env.stepIndex))
@@ -218,6 +218,9 @@ class EnvelopeExecutor(
         // UNIFIED_BACKUP §6 / STATUS_TRAY: remoteAllowed=false for a remote caller -> capability_off.
         if (!op.remoteAllowed) throw Fail(RemoteError.CAPABILITY_OFF, "op '$name' is not remote-allowed on this node")
         if (!op.enabled) throw Fail(RemoteError.CAPABILITY_OFF, "op '$name' is turned off on this node")
+        if (op.pinnedHandler != null && env.op != EnvelopeOp.REMOTE_COMMAND) {
+            throw Fail(RemoteError.INVALID_PARAMETERS, "caller-aware read must be a direct remote.command")
+        }
         // Classified by the node itself; envelope `destructive` is ignored.
         val dryImport = name == ConfigOps.IMPORT && (env.dryRun || isTrue(env.params["dryRun"]))
         val c = ctx.get()
@@ -230,9 +233,19 @@ class EnvelopeExecutor(
         return op
     }
 
-    private fun invoke(name: String, params: JsonObject, env: EnvelopeV1): JsonObject {
+    private fun invoke(name: String, params: JsonObject, env: EnvelopeV1, decision: CallerDecision? = null): JsonObject {
         if (name == EnvelopeOp.CAPABILITIES_GET) throw Fail(RemoteError.INVALID_PARAMETERS, "call capabilities.get directly")
         val op = gate(name, env)
+        op.pinnedHandler?.let { handler ->
+            if (decision == null || !decision.allowed || !decision.pinnedCertMatched || !decision.mayInvoke(name)) {
+                throw Fail(RemoteError.UNAUTHORIZED, "operation requires a pinned caller certificate")
+            }
+            if (!externalControlEnabled()) throw Fail(RemoteError.EXTERNAL_CONTROL_DISABLED, "External control is off.")
+            val result = handler(decision, params)
+            if (!externalControlEnabled()) throw Fail(RemoteError.EXTERNAL_CONTROL_DISABLED, "External control is off.")
+            EnvelopeClock.check(env, clock())?.let { throw Fail(RemoteError.EXPIRED, it) }
+            return result
+        }
         val h = op.handler ?: throw Fail(RemoteError.CAPABILITY_OFF, "op '$name' has no implementation")
         return h(params)
     }
