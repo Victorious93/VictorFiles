@@ -20,7 +20,7 @@ data class NodeOp(
     val requiresConfirm: Boolean,
     val enabled: Boolean = true,
     val requiresPinnedCaller: Boolean = false,
-    val pinnedHandler: ((CallerDecision, JsonObject) -> JsonObject)? = null,
+    val pinnedHandler: ((CallerDecision, JsonObject, FolderReadCancellation) -> JsonObject)? = null,
     val handler: ((JsonObject) -> JsonObject)? = null,
 ) {
     init {
