@@ -47,6 +47,7 @@ class ScopedFolderMetadata<Tree : Any>(
         scope: Scope,
         folderHandle: UUID? = null,
         cancellation: FolderReadCancellation = FolderReadCancellation(),
+        includeAttachmentHandles: Boolean = true,
     ): Snapshot? {
         if (cancellation.isCancelled) return null
         val tree = grants.resolve(grantId, caller, scope, Use.BROWSE_METADATA) ?: return null
@@ -81,7 +82,7 @@ class ScopedFolderMetadata<Tree : Any>(
 
         // Provider IO may block while access changes. Do not hold a registry lock across calls.
         if (cancellation.isCancelled || grants.resolve(grantId, caller, scope, Use.BROWSE_METADATA) != tree) return null
-        val canPrepare = grants.resolve(grantId, caller, scope, Use.PREPARE_REVIEWED_ATTACHMENT) == tree
+        val canPrepare = includeAttachmentHandles && grants.resolve(grantId, caller, scope, Use.PREPARE_REVIEWED_ATTACHMENT) == tree
         val entries = synchronized(handles) {
             if (cancellation.isCancelled) return null
             page.second.map { row ->
