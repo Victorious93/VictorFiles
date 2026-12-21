@@ -10,7 +10,8 @@ enum class OpKind(val wire: String) { READ("read"), ACTION("action"), DESTRUCTIV
  * One op advertised by this node in `capabilities.get`.
  * [enabled] = capability switched on; a disabled op answers `capability_off`.
  * [requiresPinnedCaller] is enforced by the envelope executor before requesting confirmation.
- * [handler] is null for placeholders that have no implementation yet.
+ * [pinnedHandler] receives the verified caller decision, not an identity supplied in request JSON.
+ * Caller-aware reads are direct-command only. [handler] is null for placeholders without an implementation.
  */
 data class NodeOp(
     val name: String,
@@ -19,11 +20,15 @@ data class NodeOp(
     val requiresConfirm: Boolean,
     val enabled: Boolean = true,
     val requiresPinnedCaller: Boolean = false,
+    val pinnedHandler: ((CallerDecision, JsonObject) -> JsonObject)? = null,
     val handler: ((JsonObject) -> JsonObject)? = null,
 ) {
     init {
         // Destructive ops ALWAYS need on-device confirmation; never configurable off.
         require(kind != OpKind.DESTRUCTIVE || requiresConfirm) { "destructive op $name must require confirmation" }
+        require(pinnedHandler == null || (requiresPinnedCaller && handler == null && kind == OpKind.READ && !requiresConfirm)) {
+            "caller-aware read requires a pin, a single handler and no deferred confirmation"
+        }
     }
 
     fun descriptor(): JsonObject = buildJsonObject {
