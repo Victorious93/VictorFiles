@@ -169,7 +169,7 @@ the phone's login key.
 ## Optional extras (not built yet)
 
 These are described in the [design doc](design/VICTORLINUX_INTEGRATION.md) and
-wait for Don's approval:
+wait for Victorious's approval:
 
 - Quick links to Models, Documents and Backups, shown only when those folders
   exist after an SFTP check of the candidate paths above (and ordinary names

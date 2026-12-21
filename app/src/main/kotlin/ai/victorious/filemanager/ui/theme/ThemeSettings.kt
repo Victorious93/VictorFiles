@@ -17,7 +17,7 @@ enum class Accent(val label: String, val light: Long, val dark: Long) {
 }
 
 data class ThemePrefs(
-    /** Dark by default (Don dislikes white screens). Light stays available as an explicit choice. */
+    /** Dark by default (Victorious dislikes white screens). Light stays available as an explicit choice. */
     val mode: ThemeMode = ThemeMode.DARK,
     val dynamicColor: Boolean = false,
     val accent: Accent = Accent.BLUE,

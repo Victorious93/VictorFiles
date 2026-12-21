@@ -113,7 +113,7 @@ sealed interface ToolRequest {
     data object WifiQrShare : ToolRequest
     /** Local music/video library with YouTube-style home, plus YouTube link handoff to the official apps. */
     data object MediaLibrary : ToolRequest
-    /** My PC: SFTP to Don's own PCs, pinned host keys, background transfers (docs/MYPC.md). */
+    /** My PC: SFTP to Victorious's own PCs, pinned host keys, background transfers (docs/MYPC.md). */
     data class MyPc(val pane: Int) : ToolRequest
 }
 

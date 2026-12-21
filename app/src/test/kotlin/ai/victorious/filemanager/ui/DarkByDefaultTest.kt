@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Don dislikes white screens: the default look must be the dark fleet neon theme on any phone. */
+/** Victorious dislikes white screens: the default look must be the dark fleet neon theme on any phone. */
 class DarkByDefaultTest {
     @Test fun defaultPrefsAreDarkFleetNeon() {
         val d = ThemePrefs()

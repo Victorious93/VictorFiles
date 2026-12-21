@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Base theme: dark widgets in every system mode, so the splash, the frames before Compose draws and any
-         platform dialog are never white (Don dislikes white screens; the app defaults to the dark fleet look).
+         platform dialog are never white (Victorious dislikes white screens; the app defaults to the dark fleet look).
          A user who picks Light in Settings still gets light Compose screens. The public name is split off so
          values-v31 can add the splash attribute. -->
     <style name="Base.Theme.VictoriousFileManager" parent="android:Theme.Material.NoActionBar">

@@ -54,7 +54,7 @@ internal val LightColors = lightColorScheme(
     outline = Color(0xFFC5D0DA),
 )
 
-/** Fleet dark palette: Don's house style. Background #0B0F1A, cyan accent, magenta secondary. */
+/** Fleet dark palette: Victorious's house style. Background #0B0F1A, cyan accent, magenta secondary. */
 object FleetDark {
     val Background = Color(0xFF0B0F1A)
     val Surface = Color(0xFF121829)
