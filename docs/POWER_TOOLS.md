@@ -79,3 +79,9 @@ twice or retry in a loop. If access is still missing, `resume` returns the reaso
 - `ShellCommands` quoting / builders / package-name validation + `ShellListParser`.
 - `AnsiParser` colours / strip.
 - `AppBackup` naming, manifest JSON round-trip, filter/sort.
+
+## Planned — inspect and verify app backups
+
+Extend the existing AppBackup manifest and restore screen for VictorRoot recovery. Record which APK splits and data files were actually captured, their checksums, and available owner, mode and SELinux metadata. Distinguish denied reads from missing files. Keep older manifests readable and label missing integrity evidence.
+
+Before restore, validate archive paths, package identity, signing compatibility and destination user. Show permission differences and require a separate decision for private data. Resolve the current app UID on the destination. Verify restored files and report partial failures. Test a damaged split, a changed UID, an older backup and root denial on a disposable profile. Share only a user-approved result summary with VictorRoot.
