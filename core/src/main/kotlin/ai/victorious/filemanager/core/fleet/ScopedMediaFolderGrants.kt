@@ -56,6 +56,13 @@ class ScopedMediaFolderGrants<Tree : Any>(
             grants.remove(id)
             return null
         }
+        // Permission checking may itself take time (or re-enter the registry).
+        // Never return a grant revoked or expired during that check.
+        if (grants[id] !== grant) return null
+        if (monotonicMillis() !in 0L until grant.expiresAt) {
+            grants.remove(id)
+            return null
+        }
         return grant.tree
     }
 
