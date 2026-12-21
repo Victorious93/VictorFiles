@@ -70,7 +70,10 @@ class EnvelopeExecutor(
     /** Raised by [gate] for a holdable op that still needs on-device approval. */
     private class NeedsConfirm(val opName: String) : Exception("needs confirmation")
 
-    private class Ctx(val holdable: Boolean, val preConfirmed: Boolean)
+    private class Ctx(
+        val holdable: Boolean, val preConfirmed: Boolean,
+        val cancellation: FolderReadCancellation = FolderReadCancellation(),
+    )
 
     private var ctx = ThreadLocal.withInitial { Ctx(false, false) }
 
@@ -108,8 +111,11 @@ class EnvelopeExecutor(
         if (p == null) reply(Outcome(false, null, RemoteError.CONFIRMATION_REQUIRED, "could not hold request for confirmation"))
     }
 
-    fun handle(request: BridgeRequest, caller: CallerIdentity?): Outcome = try {
-        Outcome(true, run(request, caller), null, null)
+    fun handle(
+        request: BridgeRequest, caller: CallerIdentity?,
+        cancellation: FolderReadCancellation = FolderReadCancellation(),
+    ): Outcome = try {
+        Outcome(true, run(request, caller, cancellation = cancellation), null, null)
     } catch (f: Fail) {
         Outcome(false, null, f.category, f.message)
     } catch (e: EnvelopeException) {
@@ -122,6 +128,7 @@ class EnvelopeExecutor(
         request: BridgeRequest,
         caller: CallerIdentity?,
         holdable: Boolean = false,
+        cancellation: FolderReadCancellation = FolderReadCancellation(),
         onHold: (EnvelopeV1, CallerDecision, String) -> Unit = { _, _, _ -> },
     ): JsonObject {
         val op = request.operation
@@ -173,18 +180,21 @@ class EnvelopeExecutor(
 
         // 5. Dispatch.
         return try {
-            dispatch(env, decision, enabled, preConfirmed = false, holdable = holdable)
+            dispatch(env, decision, enabled, preConfirmed = false, holdable = holdable, cancellation = cancellation)
         } catch (n: NeedsConfirm) {
             onHold(env, decision, n.opName)
             throw n
         }
     }
 
-    private fun dispatch(env: EnvelopeV1, decision: CallerDecision, enabled: Boolean, preConfirmed: Boolean, holdable: Boolean = false): JsonObject {
+    private fun dispatch(
+        env: EnvelopeV1, decision: CallerDecision, enabled: Boolean, preConfirmed: Boolean,
+        holdable: Boolean = false, cancellation: FolderReadCancellation = FolderReadCancellation(),
+    ): JsonObject {
         val op = env.op
         val canHold = holdable && op in HOLDABLE
         val prev = ctx.get()
-        ctx.set(Ctx(canHold, preConfirmed && op in HOLDABLE))
+        ctx.set(Ctx(canHold, preConfirmed && op in HOLDABLE, cancellation))
         try { return dispatchInner(env, decision, enabled) } finally { ctx.set(prev) }
     }
 
@@ -241,7 +251,10 @@ class EnvelopeExecutor(
                 throw Fail(RemoteError.UNAUTHORIZED, "operation requires a pinned caller certificate")
             }
             if (!externalControlEnabled()) throw Fail(RemoteError.EXTERNAL_CONTROL_DISABLED, "External control is off.")
-            val result = handler(decision, params)
+            val cancellation = ctx.get().cancellation
+            if (cancellation.isCancelled) throw Fail(RemoteError.EXPIRED, "scoped read cancelled")
+            val result = handler(decision, params, cancellation)
+            if (cancellation.isCancelled) throw Fail(RemoteError.EXPIRED, "scoped read cancelled")
             if (!externalControlEnabled()) throw Fail(RemoteError.EXTERNAL_CONTROL_DISABLED, "External control is off.")
             EnvelopeClock.check(env, clock())?.let { throw Fail(RemoteError.EXPIRED, it) }
             return result

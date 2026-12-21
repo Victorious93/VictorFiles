@@ -39,10 +39,11 @@ class FileManagerBridgeService : Service() {
                     // Messenger dispatch happens off the binder thread, so
                     // Binder.getCallingUid() would be our own uid here;
                     // sendingUid is the kernel-attested sender (-1 if unknown).
-                    val caller = resolver.resolve(msg.sendingUid)
+                    val uid = msg.sendingUid
+                    val caller = resolver.resolve(uid)
                     val line = msg.data?.getString(BRIDGE_KEY_REQUEST).orEmpty()
                     // Requests needing on-device approval are held; the reply is sent once decided.
-                    executor.handleAsync(line, caller) { response ->
+                    executor.handleAsync(line, caller, refreshCaller = { resolver.resolve(uid) }) { response ->
                         val out = Message.obtain(null, BRIDGE_MSG_RESPONSE)
                         out.data = Bundle().apply { putString(BRIDGE_KEY_RESPONSE, response) }
                         runCatching { replyTo.send(out) }
@@ -50,6 +51,11 @@ class FileManagerBridgeService : Service() {
                 }
             },
         )
+    }
+
+    override fun onDestroy() {
+        (application as FileManagerApplication).scopedReadWorker.cancelActive()
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? {

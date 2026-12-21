@@ -19,7 +19,7 @@ object ScopedMediaGrantDiscovery {
         remoteAllowed = true,
         requiresConfirm = false,
         requiresPinnedCaller = true,
-        pinnedHandler = { caller, args -> discover(grants, caller, args) },
+        pinnedHandler = { caller, args, _ -> discover(grants, caller, args) },
     )
 
     private fun <Tree : Any> discover(

@@ -82,7 +82,27 @@ enable, expiry and replay gates are provided by the existing envelope executor;
 grant resolution is repeated after serializing the metadata and refuses expiry
 or revocation during Android permission checks.
 
-**Not registered in the Android bridge yet.** Its provider calls must be run on
+**At the core-only #85 checkpoint, not registered in the Android bridge.** Its provider calls must be run on
 a bounded background worker with cancellation/deadline handling and the local
 owner's revocation lifecycle connected before wiring the service. Synthetic
 envelope regressions cover the contract; CI is the first compilation/test run.
+
+## Android metadata-only bridge wiring (2026-12-21)
+
+The production Messenger service now registers `filemanager.scoped_media.folder.list`
+alongside scoped grant discovery. Both direct operations use a process-wide single-flight
+background worker; busy requests are refused rather than queued. The deadline is the
+shortest of the envelope's remaining TTL, the caller timeout and ten seconds. Timeout
+or service destruction suppresses late results and requests provider cancellation.
+An uninterruptible provider retains the slot until it really stops; no extra workers
+are spawned. The async path re-resolves the kernel-attested caller before work and after
+the result, rechecks the external-control toggle and freshness, and rechecks the exact
+grant(s) before returning successful metadata. Owner revocation removes the remote
+reader's handles. The registered operation cannot run through the synchronous bridge
+entry point. Existing non-scoped operations keep their dispatch path.
+
+The wire still exposes only bounded metadata, not attachment handles or bytes. A grant
+revoked during provider I/O is rejected on the next authorization check; synchronous
+Android containment calls cannot be forcibly interrupted. Tests use synthetic providers
+and worker threads. CI is the first build/test run; real paired-device validation and
+DroidCommand's client folder browser remain open.

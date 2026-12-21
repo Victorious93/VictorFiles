@@ -5,6 +5,7 @@ import ai.victorious.filemanager.core.fleet.CallerPolicy
 import ai.victorious.filemanager.core.fleet.OwnerFolderPreview
 import ai.victorious.filemanager.core.fleet.ScopedFolderMetadata
 import ai.victorious.filemanager.core.fleet.ScopedMediaGrantDiscovery
+import ai.victorious.filemanager.core.fleet.ScopedMediaFolderListing
 import ai.victorious.filemanager.core.fleet.ScopedMediaFolderGrants.Scope
 import ai.victorious.filemanager.core.fleet.ScopedMediaFolderGrants.Use
 import android.content.Context
@@ -12,17 +13,41 @@ import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 
-/** App-wide local owner flow. The bridge can discover only exact-scope opaque grant IDs. */
+/** App-wide local owner flow. Remote reads share the registry, but never the preview handles. */
 internal class LocalMediaFolders(context: Context, private val policy: CallerPolicy) {
     private val app = context.applicationContext
     private val callers = CallerResolver(app.packageManager)
     private val grants = pickedMediaTrees(app)
     val discoveryOp = ScopedMediaGrantDiscovery.op(grants)
+    private val remoteListing = ScopedMediaFolderListing(grants, SafScopedFolderProvider(app.contentResolver))
+    val listingOp = remoteListing.op()
     private val targets = setOf(DCA_RELEASE, DCA_DEBUG)
     private val use = Use.BROWSE_METADATA
     val preview = OwnerFolderPreview(ScopedFolderMetadata(grants, SafScopedFolderProvider(app.contentResolver)), ::authorizePreview)
+
+    /** Last grant check after the bridge refreshes the installed caller identity. */
+    fun mayDeliver(action: String, caller: CallerDecision, args: JsonObject, result: JsonObject): Boolean {
+        fun string(key: String) = (args[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val scope = runCatching { Scope(requireNotNull(string("botId")), requireNotNull(string("conversationId"))) }.getOrNull()
+            ?: return false
+        return when (action) {
+            ScopedMediaGrantDiscovery.OP -> {
+                val ids = result["grantIds"] as? JsonArray ?: return false
+                val live = grants.discoverBrowseGrants(caller, scope).map { it.toString() }.toSet()
+                ids.all { it is JsonPrimitive && it.isString && it.content in live }
+            }
+            ScopedMediaFolderListing.OP -> {
+                val id = runCatching { UUID.fromString(requireNotNull(string("grantId"))) }.getOrNull() ?: return false
+                grants.resolve(id, caller, scope, use) != null
+            }
+            else -> false
+        }
+    }
 
     class Target(val appPackage: String, val scope: Scope, val caller: CallerDecision)
     data class Summary(val id: UUID, val appPackage: String, val scope: Scope)
@@ -54,6 +79,7 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
             publishSummaries()
         }
         preview.revoke(id)
+        remoteListing.forget(id)
     }
 
     @Synchronized
@@ -74,6 +100,7 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
             val current = currentCallers[target.appPackage]
             if (current == null || grants.resolve(id, current, target.scope, use) == null) {
                 grants.revoke(id)
+                remoteListing.forget(id)
                 it.remove()
             }
         }
