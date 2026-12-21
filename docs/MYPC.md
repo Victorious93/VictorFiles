@@ -144,4 +144,4 @@ VictorLinux (a connect guide, folder quick links, and sending `.gguf` files to
 a models folder). Design only: [docs/design/VICTORLINUX_INTEGRATION.md](design/VICTORLINUX_INTEGRATION.md).
 Draft user guide: [docs/VICTORLINUX.md](VICTORLINUX.md). File Manager still
 works fully without VictorLinux, and the other way around. No feature code
-lands until Don approves that plan.
+lands until Victorious approves that plan.
