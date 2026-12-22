@@ -31,6 +31,8 @@ class ScopedMediaFolderListingTest {
     private var permissionCheck: () -> Unit = {}
     private var queried = 0
     private var fileReads = 0
+    private var content: ByteArray? = null
+    private var onRead: () -> Unit = {}
     private var nonce = 0
     private var afterQuery: () -> Unit = {}
     private var supported = true
@@ -57,7 +59,8 @@ class ScopedMediaFolderListingTest {
 
         override fun readFile(tree: String, providerId: String, expectedName: String, limit: Int, cancellation: FolderReadCancellation): ScopedFolderMetadata.PreparedFile? {
             fileReads++
-            error("metadata must never read bytes")
+            onRead()
+            return ScopedFolderMetadata.PreparedFile(expectedName, "image/png", content ?: error("unexpected read"))
         }
     }
     private val listing = ScopedMediaFolderListing(grants, provider)
@@ -65,12 +68,12 @@ class ScopedMediaFolderListingTest {
     private val bridge = bridge(policy)
 
     private fun register(s: Scope = scope): UUID = requireNotNull(
-        grants.registerPickedTree(actor, s, setOf(Use.BROWSE_METADATA, Use.PREPARE_REVIEWED_ATTACHMENT), "private-tree", 20L),
+        grants.registerPickedTree(actor, s, setOf(Use.BROWSE_METADATA, Use.PREPARE_REVIEWED_ATTACHMENT, Use.READ_REVIEW_CONTENT), "private-tree", 20L),
     )
 
     private fun bridge(callerPolicy: CallerPolicy) = BridgeExecutor(
         "fm-test", policy = callerPolicy, externalControlEnabled = { enabled }, clock = { wall },
-        extraOps = listOf(listing.op()),
+        extraOps = listOf(listing.op(), listing.reviewOp()),
     )
 
     private fun args(id: UUID = grant, s: Scope = scope, folder: String? = null): JsonObject {
@@ -83,9 +86,9 @@ class ScopedMediaFolderListingTest {
         return JsonObject(values)
     }
 
-    private fun request(a: JsonObject = args(), op: String = EnvelopeOp.REMOTE_COMMAND, time: Long = wall): String {
+    private fun request(a: JsonObject = args(), op: String = EnvelopeOp.REMOTE_COMMAND, time: Long = wall, action: String = ScopedMediaFolderListing.OP): String {
         val p = JsonObject(mapOf(
-            "actionRef" to JsonPrimitive(ScopedMediaFolderListing.OP),
+            "actionRef" to JsonPrimitive(action),
             "args" to a,
             "timestampMs" to JsonPrimitive(time),
             "ttlMs" to JsonPrimitive(10_000),
@@ -209,6 +212,80 @@ class ScopedMediaFolderListingTest {
         val result = ok(call())
         assertEquals(JsonPrimitive(true), result["limited"])
         assertEquals(32, result["entries"]?.jsonArray?.size)
+        assertEquals(0, fileReads)
+    }
+
+    private fun selection(id: UUID = grant, flag: JsonPrimitive = JsonPrimitive(true)) =
+        JsonObject(args(id) + ("selectAttachments" to flag))
+
+    @Test fun selectionIsExplicitAndNeverOpensContent() {
+        val entries = ok(call(request(selection()))).getValue("entries").jsonArray
+        assertFalse("attachmentHandle" in entries.first().jsonObject)
+        val file = entries.last().jsonObject
+        assertEquals(setOf("displayName", "directory", "attachmentHandle"), file.keys)
+        val handle = file.getValue("attachmentHandle").jsonPrimitive.content
+        assertEquals(handle, UUID.fromString(handle).toString())
+        error(RemoteError.NOT_FOUND, call(request(args(folder = handle))))
+        assertFalse(ok(call()).toString().contains("attachmentHandle"))
+        assertEquals(0, fileReads)
+    }
+
+    @Test fun browseOnlyAndInvalidSelectionAreRejectedBeforeQuery() {
+        val browse = requireNotNull(grants.registerPickedTree(
+            actor, scope, setOf(Use.BROWSE_METADATA), "other-tree", 20L,
+        ))
+        error(RemoteError.NOT_FOUND, call(request(selection(browse))))
+        for (flag in listOf(JsonPrimitive(false), JsonPrimitive("true"), JsonPrimitive(1))) {
+            error(RemoteError.INVALID_PARAMETERS, call(request(selection(flag = flag))))
+        }
+        assertEquals(0, queried)
+        assertEquals(0, fileReads)
+    }
+
+    private fun selectedArgs(): JsonObject {
+        val rows = ok(call(request(selection()))).getValue("entries").jsonArray
+        return JsonObject(args() + ("attachmentHandle" to rows.last().jsonObject.getValue("attachmentHandle")))
+    }
+
+    private fun review(input: JsonObject) = call(request(input, action = ScopedMediaFolderListing.REVIEW_OP))
+
+    @Test fun returnsOnlyBoundedSelectedContent() {
+        val input = selectedArgs()
+        content = byteArrayOf(1, 2, 3)
+        val result = requireNotNull(review(input).result)
+        assertEquals(setOf("displayName", "mime", "attachmentHandle", "data_b64"), result.keys)
+        assertEquals(input["attachmentHandle"], result["attachmentHandle"])
+        assertEquals(JsonPrimitive("AQID"), result["data_b64"])
+        assertEquals(1, fileReads)
+    }
+
+    @Test fun rejectsPathsWrongScopesForgottenHandlesAndForeignGrantsBeforeOpening() {
+        val input = selectedArgs()
+        error(RemoteError.INVALID_PARAMETERS, review(JsonObject(input + ("path" to JsonPrimitive("/private")))))
+        error(RemoteError.NOT_FOUND, review(JsonObject(input + ("conversationId" to JsonPrimitive("other")))))
+        error(RemoteError.NOT_FOUND, review(JsonObject(input + ("grantId" to JsonPrimitive(register().toString())))))
+        listing.forget(grant)
+        error(RemoteError.NOT_FOUND, review(input))
+        assertEquals(0, fileReads)
+    }
+
+    @Test fun oversizeAndRevocationDuringReadSuppressContent() {
+        val input = selectedArgs()
+        content = ByteArray(128 * 1024 + 1)
+        error(RemoteError.NOT_FOUND, review(input))
+        content = byteArrayOf(1)
+        onRead = { grants.revoke(grant) }
+        error(RemoteError.NOT_FOUND, review(input))
+        assertEquals(2, fileReads)
+    }
+
+    @Test fun selectionDoesNotAuthorizeContent() {
+        val id = requireNotNull(grants.registerPickedTree(
+            actor, scope, setOf(Use.BROWSE_METADATA, Use.PREPARE_REVIEWED_ATTACHMENT), "selection-tree", 20L,
+        ))
+        val rows = ok(call(request(selection(id)))).getValue("entries").jsonArray
+        val input = JsonObject(args(id) + ("attachmentHandle" to rows.last().jsonObject.getValue("attachmentHandle")))
+        error(RemoteError.NOT_FOUND, review(input))
         assertEquals(0, fileReads)
     }
 }

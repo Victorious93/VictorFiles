@@ -17,7 +17,7 @@ class ScopedMediaFolderGrants<Tree : Any>(
     }
 
     /** Attachment permission authorizes preparation only; outbound review is a separate gate. */
-    enum class Use { BROWSE_METADATA, PREPARE_REVIEWED_ATTACHMENT }
+    enum class Use { BROWSE_METADATA, PREPARE_REVIEWED_ATTACHMENT, READ_REVIEW_CONTENT }
 
     private data class Actor(val pkg: String, val pin: String)
     private class Grant<Tree>(val actor: Actor, val scope: Scope, val uses: Set<Use>, val expiresAt: Long, val tree: Tree)
