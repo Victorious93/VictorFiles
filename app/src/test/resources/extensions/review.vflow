@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "kind": "flow",
+  "id": "demo.review",
+  "version": "1.0.0",
+  "name": "Review",
+  "host": "VictorRoot",
+  "requests": [
+    "toolbox.summary",
+    "modules.summary"
+  ],
+  "requires": {
+    "demo.health": "1.0.0"
+  },
+  "content": {
+    "steps": [
+      "toolbox.summary",
+      "modules.summary"
+    ]
+  }
+}
