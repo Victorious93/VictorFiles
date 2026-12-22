@@ -192,6 +192,18 @@ class SmokeTest {
     }
 
     @Test
+    fun extensionOpensReadOnlyByDefault() {
+        val original = """{"schema":1,"kind":"extension","id":"demo.archive","version":"1.0.0","name":"Archive","host":"VictorFiles","requests":["archive.summary"],"requires":{},"content":{"title":"Archive inventory","source":"archive.summary"}}"""
+        val file = File(root, "archive.vext").apply { writeText(original) }
+        Smoke.event(rule, UiEvent.OpenFile(file.absolutePath))
+        Smoke.waitText(rule, "Validated 1 package(s) in dependency order")
+        Smoke.waitText(rule, "Read-only preview • Publisher unverified")
+        rule.onNodeWithText("Close review").performClick()
+        Smoke.waitFor(rule, "viewer closed") { Smoke.vm(rule).ui.value.viewer == null }
+        assertEquals(original, file.readText())
+    }
+
+    @Test
     fun textEditorEditsAndSaves() {
         val f = File(root, "edit.txt").apply { writeText("before") }
         Smoke.event(rule, UiEvent.OpenFile(f.absolutePath, ViewerMode.TEXT))
