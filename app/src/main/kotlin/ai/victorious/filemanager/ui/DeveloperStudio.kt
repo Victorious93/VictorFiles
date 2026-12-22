@@ -1,0 +1,209 @@
+package ai.victorious.filemanager.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
+import java.io.File
+import kotlinx.coroutines.*
+
+internal data class FlowStep(val code: String, val exits: Map<String, Int>)
+
+internal fun methodFlow(source: String): List<FlowStep> {
+    require(source.length <= 250000) { "Method too large for chart" }
+    val labels = mutableMapOf<String, Int>()
+    val code = mutableListOf<String>()
+    var annotationDepth = 0
+    for (raw in source.lineSequence()) {
+        val line = raw.trim()
+        if (line.startsWith(".annotation ")) annotationDepth++
+        if (annotationDepth > 0) {
+            if (line.startsWith(".end annotation")) annotationDepth--
+            continue
+        }
+        when {
+            line.startsWith(".packed-switch") || line.startsWith(".sparse-switch") ||
+                line.startsWith(".array-data") -> error("Switch and array payloads require the source view")
+            line.startsWith(":") -> labels[line.takeWhile { !it.isWhitespace() }] = code.size
+            line.isBlank() || line.startsWith(".") || line.startsWith("#") -> continue
+            else -> code.add(line)
+        }
+    }
+    require(code.isNotEmpty() && source.contains(".method ")) { "No method body" }
+    return code.mapIndexed { i, line ->
+        val op = line.substringBefore(' ')
+        val exits = linkedMapOf<String, Int>()
+        val conditional = op.startsWith("if-")
+        val jump = op.startsWith("goto")
+        require(!op.endsWith("-switch")) { "Switch requires the source view" }
+        if (conditional || jump) {
+            val target = labels[line.substringBefore('#').trim().substringAfterLast(' ')]
+            require(target != null && target in code.indices) { "Unresolved branch at instruction ${i+1}" }
+            exits[if (jump) "Jump" else "True"] = target
+        }
+        if (!jump && !op.startsWith("return") && op != "throw" && i < code.lastIndex)
+            exits[if (conditional) "False" else "Next"] = i + 1
+        FlowStep(line, exits)
+    }
+}
+
+@Composable
+internal fun MethodChart(source: String) {
+    val result = remember(source) { runCatching { methodFlow(source) } }
+    val steps = result.getOrElse { Text(it.message ?: "Unavailable"); return }
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        Text("Normal paths only · exception handlers excluded from links", style = MaterialTheme.typography.labelMedium)
+        LazyColumn(state = state) {
+            itemsIndexed(steps) { i, step ->
+                OutlinedCard(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text("${i+1}   ${step.code}", Modifier.padding(10.dp))
+                    Row {
+                        if (step.exits.isEmpty()) Text("End", Modifier.padding(10.dp))
+                        step.exits.forEach { (label, dest) ->
+                            TextButton(onClick = { scope.launch { state.scrollToItem(dest) } }) {
+                                Text("$label → ${dest+1}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun parseMarks(value: String, size: Int): List<IntRange> {
+    var last = -2
+    return value.split(',').map {
+        val pair = it.trim().split('-')
+        require(pair.size == 2)
+        val start = pair.first().toInt()
+        val end = pair.last().toInt()
+        require(start > last + 1 && end in start until size)
+        last = end
+        start..end
+    }
+}
+
+private data class PatchSource(val image: Bitmap, val marks: List<String>)
+
+private fun readSource(file: File): PatchSource {
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, opts)
+    require(opts.outMimeType == "image/png" && opts.outWidth in 1..4096 && opts.outHeight in 1..4096 &&
+        opts.outWidth * opts.outHeight <= 4000000) { "Choose a PNG up to 4 MP and 4096 pixels per side" }
+    val src = requireNotNull(BitmapFactory.decodeFile(file.path))
+    require(src.ninePatchChunk == null) { "Choose a source PNG, not a compiled resource" }
+    val bordered = file.name.endsWith(".9.png", true)
+    val w = src.width - if (bordered) 2 else 0
+    val h = src.height - if (bordered) 2 else 0
+    require(w > 0 && h > 0) { "Missing image interior" }
+    fun edge(n: Int, pixel: (Int) -> Int): String {
+        if (!bordered) return "0-${n-1}"
+        val ranges = mutableListOf<String>()
+        var start = -1
+        for (i in 0..n) {
+            val color = if (i == n) 0 else pixel(i+1)
+            require(color == android.graphics.Color.BLACK || color ushr 24 == 0) { "Unsupported border color" }
+            if (color != 0 && color ushr 24 != 0) {
+                if (start < 0) start = i
+            } else if (start >= 0) {
+                ranges.add("$start-${i-1}")
+                start = -1
+            }
+        }
+        return ranges.joinToString(",")
+    }
+    val marks = listOf(edge(w) { src.getPixel(it,0) }, edge(h) { src.getPixel(0,it) },
+        edge(w) { src.getPixel(it,h+1) }, edge(h) { src.getPixel(w+1,it) })
+    return PatchSource(if (bordered) Bitmap.createBitmap(src,1,1,w,h) else src, marks)
+}
+
+private fun writePatch(file: File, image: Bitmap, marks: List<List<IntRange>>): File {
+    val w = image.width
+    val h = image.height
+    val out = Bitmap.createBitmap(w+2,h+2,Bitmap.Config.ARGB_8888)
+    android.graphics.Canvas(out).drawBitmap(image, null, android.graphics.Rect(1,1,w+1,h+1), null)
+    marks.forEachIndexed { side, ranges ->
+        for (range in ranges) for (p in range) {
+            val x = when (side) { 1 -> 0; 3 -> w+1; else -> p+1 }
+            val y = when (side) { 0 -> 0; 2 -> h+1; else -> p+1 }
+            out.setPixel(x,y,android.graphics.Color.BLACK)
+        }
+    }
+    val target = File(file.parentFile, file.nameWithoutExtension.removeSuffix(".9") + "-edited.9.png")
+    check(target.createNewFile()) { "Output already exists. Rename it before saving again." }
+    try {
+        target.outputStream().use { check(out.compress(Bitmap.CompressFormat.PNG,100,it)) }
+    } catch (e: Exception) {
+        target.delete()
+        throw e
+    }
+    return target
+}
+
+@Composable
+internal fun PatchDialog(file: File, close: () -> Unit, notify: (String) -> Unit) {
+    var data by remember(file) { mutableStateOf<PatchSource?>(null) }
+    var error by remember(file) { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(file) {
+        runCatching { withContext(Dispatchers.IO) { readSource(file) } }
+            .onSuccess { data = it }.onFailure { error = it.message ?: "Cannot open PNG" }
+    }
+    val image = data?.image
+    var marks by remember(data) { mutableStateOf(data?.marks.orEmpty()) }
+    val parsed = remember(marks,image) {
+        if (image == null) null else runCatching {
+            marks.mapIndexed { i, s ->
+                if (i >= 2 && s.isBlank()) emptyList()
+                else parseMarks(s, if (i%2 == 0) image.width else image.height)
+                    .also { require(i < 2 || it.size == 1) }
+            }
+        }.getOrNull()
+    }
+    AlertDialog(onDismissRequest = { if (!saving) close() }, title = { Text("NinePatch") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (image != null) {
+                    Image(image.asImageBitmap(), file.name, Modifier.fillMaxWidth().height(96.dp))
+                    Text("${image.width} × ${image.height} · Inclusive pixels from 0. Separate stretch ranges with commas. Content bounds are optional.")
+                    marks.forEachIndexed { i, value ->
+                        OutlinedTextField(value, { next ->
+                            marks = marks.toMutableList().apply { set(i,next) }
+                            error = null
+                        }, enabled = !saving, singleLine = true, label = {
+                            Text(listOf("Stretch X","Stretch Y","Content X","Content Y")[i])
+                        })
+                    }
+                    if (parsed == null) Text("Check ranges, e.g. 0-2,5-7", color = MaterialTheme.colorScheme.error)
+                } else if (error == null) Text("Opening…")
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        }, dismissButton = { TextButton(close, enabled = !saving) { Text("Close") } },
+        confirmButton = {
+            TextButton(enabled = parsed != null && !saving, onClick = {
+                if (image != null && parsed != null && !saving) {
+                    saving = true
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { writePatch(file,image,parsed) } }
+                            .onSuccess { notify("Saved ${it.name}"); close() }
+                            .onFailure { error = it.message ?: "Save failed" }
+                        saving = false
+                    }
+                }
+            }) { Text(if (saving) "Saving…" else "Save copy") }
+        })
+}

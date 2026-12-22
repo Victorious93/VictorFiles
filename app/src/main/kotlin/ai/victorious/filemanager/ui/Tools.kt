@@ -126,6 +126,10 @@ fun ToolsPane(state: UiState, onEvent: (UiEvent) -> Unit) {
     val files = selectedFiles(state)
     var askZipPassword by remember { mutableStateOf(false) }
     var askCreateArchive by remember { mutableStateOf(false) }
+    var patchFile by remember { mutableStateOf<File?>(null) }
+    patchFile?.let { file ->
+        PatchDialog(file, { patchFile = null }) { onEvent(UiEvent.ShowMessage(it)) }
+    }
     var restorePassFor by remember { mutableStateOf<File?>(null) }
     val scope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize()) {
@@ -200,6 +204,13 @@ fun ToolsPane(state: UiState, onEvent: (UiEvent) -> Unit) {
         item {
             ToolItem(Icons.Outlined.Shield, "Secure folder", "Biometric-locked, encrypted at rest (${files.size} selected)") {
                 onEvent(UiEvent.OpenTool(ToolRequest.SecureFolder(files.map { it.absolutePath }, dir)))
+            }
+        }
+        item {
+            ToolItem(Icons.Outlined.PhotoCamera, "NinePatch editor", "Stretch and content bounds · save a .9.png copy") {
+                val png = files.singleOrNull()?.takeIf { it.extension.equals("png", true) }
+                if (png == null) onEvent(UiEvent.ShowMessage("Select one PNG in Files first"))
+                else patchFile = png
             }
         }
         item {
