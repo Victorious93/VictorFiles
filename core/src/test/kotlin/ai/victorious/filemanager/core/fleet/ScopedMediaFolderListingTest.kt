@@ -211,4 +211,31 @@ class ScopedMediaFolderListingTest {
         assertEquals(32, result["entries"]?.jsonArray?.size)
         assertEquals(0, fileReads)
     }
+
+    private fun selection(id: UUID = grant, flag: JsonPrimitive = JsonPrimitive(true)) =
+        JsonObject(args(id) + ("selectAttachments" to flag))
+
+    @Test fun selectionIsExplicitAndNeverOpensContent() {
+        val entries = ok(call(request(selection()))).getValue("entries").jsonArray
+        assertFalse("attachmentHandle" in entries.first().jsonObject)
+        val file = entries.last().jsonObject
+        assertEquals(setOf("displayName", "directory", "attachmentHandle"), file.keys)
+        val handle = file.getValue("attachmentHandle").jsonPrimitive.content
+        assertEquals(handle, UUID.fromString(handle).toString())
+        error(RemoteError.NOT_FOUND, call(request(args(folder = handle))))
+        assertFalse(ok(call()).toString().contains("attachmentHandle"))
+        assertEquals(0, fileReads)
+    }
+
+    @Test fun browseOnlyAndInvalidSelectionAreRejectedBeforeQuery() {
+        val browse = requireNotNull(grants.registerPickedTree(
+            actor, scope, setOf(Use.BROWSE_METADATA), "other-tree", 20L,
+        ))
+        error(RemoteError.NOT_FOUND, call(request(selection(browse))))
+        for (flag in listOf(JsonPrimitive(false), JsonPrimitive("true"), JsonPrimitive(1))) {
+            error(RemoteError.INVALID_PARAMETERS, call(request(selection(flag = flag))))
+        }
+        assertEquals(0, queried)
+        assertEquals(0, fileReads)
+    }
 }
