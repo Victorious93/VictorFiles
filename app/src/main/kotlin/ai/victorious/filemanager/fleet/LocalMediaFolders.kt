@@ -43,7 +43,9 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
             }
             ScopedMediaFolderListing.OP -> {
                 val id = runCatching { UUID.fromString(requireNotNull(string("grantId"))) }.getOrNull() ?: return false
-                grants.resolve(id, caller, scope, use) != null
+                grants.resolve(id, caller, scope, use) != null &&
+                    ("selectAttachments" !in args ||
+                        grants.resolve(id, caller, scope, Use.PREPARE_REVIEWED_ATTACHMENT) != null)
             }
             else -> false
         }
