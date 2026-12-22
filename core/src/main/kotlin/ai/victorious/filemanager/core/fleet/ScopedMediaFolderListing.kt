@@ -29,8 +29,8 @@ class ScopedMediaFolderListing<Tree : Any>(
         pinnedHandler = ::list,
     )
 
-    /** Core contract only. Android registration requires explicit content consent and delivery rechecks. */
-    internal fun reviewOp(): NodeOp = NodeOp(
+    /** Requires separate content consent before opening a document and before delivery. */
+    fun reviewOp(): NodeOp = NodeOp(
         name = REVIEW_OP,
         kind = OpKind.READ,
         remoteAllowed = true,
@@ -50,6 +50,7 @@ class ScopedMediaFolderListing<Tree : Any>(
         }
         val grant = args.uuid("grantId")
         val handle = args.uuid("attachmentHandle")
+        if (cancellation.isCancelled || grants.resolve(grant, caller, scope, Use.READ_REVIEW_CONTENT) == null) unavailable()
         val file = metadata.prepareAttachment(grant, caller, scope, handle, cancellation) ?: unavailable()
         val result = buildJsonObject {
             put("attachmentHandle", JsonPrimitive(handle.toString()))
@@ -60,6 +61,7 @@ class ScopedMediaFolderListing<Tree : Any>(
         if (cancellation.isCancelled ||
             grants.resolve(grant, caller, scope, Use.BROWSE_METADATA) == null ||
             grants.resolve(grant, caller, scope, Use.PREPARE_REVIEWED_ATTACHMENT) == null ||
+            grants.resolve(grant, caller, scope, Use.READ_REVIEW_CONTENT) == null ||
             cancellation.isCancelled
         ) unavailable()
         return result

@@ -25,6 +25,7 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
     private val grants = pickedMediaTrees(app)
     val discoveryOp = ScopedMediaGrantDiscovery.op(grants)
     private val remoteListing = ScopedMediaFolderListing(grants, SafScopedFolderProvider(app.contentResolver))
+    val reviewOp = remoteListing.reviewOp()
     val listingOp = remoteListing.op()
     private val targets = setOf(DCA_RELEASE, DCA_DEBUG)
     private val use = Use.BROWSE_METADATA
@@ -41,6 +42,13 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
                 val live = grants.discoverBrowseGrants(caller, scope).map { it.toString() }.toSet()
                 ids.all { it is JsonPrimitive && it.isString && it.content in live }
             }
+            ScopedMediaFolderListing.REVIEW_OP -> {
+                val id = runCatching { UUID.fromString(requireNotNull(string("grantId"))) }.getOrNull() ?: return false
+                string("attachmentHandle") != null && args["attachmentHandle"] == result["attachmentHandle"] &&
+                    grants.resolve(id, caller, scope, use) != null &&
+                    grants.resolve(id, caller, scope, Use.PREPARE_REVIEWED_ATTACHMENT) != null &&
+                    grants.resolve(id, caller, scope, Use.READ_REVIEW_CONTENT) != null
+            }
             ScopedMediaFolderListing.OP -> {
                 val id = runCatching { UUID.fromString(requireNotNull(string("grantId"))) }.getOrNull() ?: return false
                 grants.resolve(id, caller, scope, use) != null &&
@@ -51,16 +59,17 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
         }
     }
 
-    class Target(val appPackage: String, val scope: Scope, val caller: CallerDecision, val selection: Boolean)
-    data class Summary(val id: UUID, val appPackage: String, val scope: Scope, val selection: Boolean)
+    class Target(val appPackage: String, val scope: Scope, val caller: CallerDecision, val selection: Boolean, val contentAllowed: Boolean = false)
+    data class Summary(val id: UUID, val appPackage: String, val scope: Scope, val selection: Boolean, val contentAllowed: Boolean = false)
     private val active = mutableMapOf<UUID, Target>()
     private val _summaries = MutableStateFlow(emptyList<Summary>())
     val summaries = _summaries.asStateFlow()
 
-    fun pickerTarget(pkg: String, botId: String, conversationId: String, selection: Boolean = false): Target? {
+    fun pickerTarget(pkg: String, botId: String, conversationId: String, selection: Boolean = false, contentAllowed: Boolean = false): Target? {
+        if (contentAllowed && !selection) return null
         val caller = currentPinnedCaller(pkg) ?: return null
         val scope = runCatching { Scope(botId, conversationId) }.getOrNull() ?: return null
-        return Target(pkg, scope, caller, selection)
+        return Target(pkg, scope, caller, selection, contentAllowed)
     }
 
     @Synchronized
@@ -68,7 +77,11 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
         if ((resultFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) return false
         val current = currentPinnedCaller(target.appPackage) ?: return false
         if (current.matchedCert != target.caller.matchedCert) return false
-        val uses = if (target.selection) setOf(use, Use.PREPARE_REVIEWED_ATTACHMENT) else setOf(use)
+        val uses = when {
+            target.selection && target.contentAllowed -> setOf(use, Use.PREPARE_REVIEWED_ATTACHMENT, Use.READ_REVIEW_CONTENT)
+            target.selection -> setOf(use, Use.PREPARE_REVIEWED_ATTACHMENT)
+            else -> setOf(use)
+        }
         val id = grants.registerPickedTree(current, target.scope, uses, uri, TTL_MILLIS) ?: return false
         active[id] = target
         refresh()
@@ -111,7 +124,7 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
     }
 
     private fun publishSummaries() {
-        _summaries.value = active.map { (id, target) -> Summary(id, target.appPackage, target.scope, target.selection) }
+        _summaries.value = active.map { (id, target) -> Summary(id, target.appPackage, target.scope, target.selection, target.contentAllowed) }
     }
 
     private fun currentPinnedCaller(pkg: String): CallerDecision? {

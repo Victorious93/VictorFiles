@@ -33,6 +33,7 @@ internal fun LocalMediaFoldersSection(folders: LocalMediaFolders, onEvent: (UiEv
     var conversation by remember { mutableStateOf("") }
     // Deliberately not saveable: a result after the owner review screen is destroyed grants nothing.
     var selection by remember(pkg, bot, conversation) { mutableStateOf(false) }
+    var contentAllowed by remember(pkg, bot, conversation, selection) { mutableStateOf(false) }
     var pending by remember { mutableStateOf<LocalMediaFolders.Target?>(null) }
     val summaries by folders.summaries.collectAsState()
 
@@ -57,7 +58,7 @@ internal fun LocalMediaFoldersSection(folders: LocalMediaFolders, onEvent: (UiEv
     Text("Scoped media folders", style = MaterialTheme.typography.titleSmall)
     Text(
         "Prepare an exact DroidCommand bot and conversation grant. It expires after 15 minutes or when the app loses access. " +
-            "DroidCommand can browse names. Selection allows file handles for review. Nothing is sent.",
+            "DroidCommand can browse names. Selection allows file handles for review. Sending requires separate approval.",
         style = MaterialTheme.typography.bodySmall,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -78,10 +79,20 @@ internal fun LocalMediaFoldersSection(folders: LocalMediaFolders, onEvent: (UiEv
         onClick = { selection = !selection },
         label = { Text("Allow attachment selection for review") },
     )
+    if (selection) {
+        FilterChip(
+            selected = contentAllowed,
+            enabled = pending == null,
+            onClick = { contentAllowed = !contentAllowed },
+            label = { Text("Allow file contents for review") },
+        )
+        Text("This lets the paired DroidCommand app read any file up to 128 KiB in this folder and subfolders for the selected bot and conversation.", style = MaterialTheme.typography.bodySmall)
+    }
     OutlinedButton(
         enabled = pending == null && bot.isNotBlank() && conversation.isNotBlank(),
         onClick = {
-            val target = folders.pickerTarget(pkg, bot, conversation, selection)
+            val target = folders.pickerTarget(pkg, bot, conversation, selection, selection && contentAllowed)
+            contentAllowed = false
             selection = false
             if (target == null) {
                 onEvent(UiEvent.ShowMessage("Use valid IDs and an installed DroidCommand build with a configured signing pin."))
@@ -98,7 +109,11 @@ internal fun LocalMediaFoldersSection(folders: LocalMediaFolders, onEvent: (UiEv
     val previewUi = rememberScopedFolderPreview(folders, summaries)
     for (summary in summaries) {
         Text("${summary.appPackage}: ${summary.scope.botId} / ${summary.scope.conversationId}", style = MaterialTheme.typography.bodySmall)
-        Text(if (summary.selection) "Browse and select for review" else "Browse only")
+        Text(when {
+            summary.contentAllowed -> "File contents allowed for review"
+            summary.selection -> "Browse and select only"
+            else -> "Browse only"
+        })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { previewUi.open(summary.id) }) { Text("Preview folder") }
             OutlinedButton(onClick = {
