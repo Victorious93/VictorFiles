@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import java.util.Base64
 import java.util.UUID
 
 /**
@@ -28,6 +29,42 @@ class ScopedMediaFolderListing<Tree : Any>(
         pinnedHandler = ::list,
     )
 
+    /** Core contract only. Android registration requires explicit content consent and delivery rechecks. */
+    internal fun reviewOp(): NodeOp = NodeOp(
+        name = REVIEW_OP,
+        kind = OpKind.READ,
+        remoteAllowed = true,
+        requiresConfirm = false,
+        requiresPinnedCaller = true,
+        pinnedHandler = ::review,
+    )
+
+    private fun review(caller: CallerDecision, args: JsonObject, cancellation: FolderReadCancellation): JsonObject {
+        if (args.keys != setOf("botId", "conversationId", "grantId", "attachmentHandle")) {
+            throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "exact attachment scope required")
+        }
+        val scope = try {
+            Scope(args.string("botId"), args.string("conversationId"))
+        } catch (_: IllegalArgumentException) {
+            throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "invalid scope IDs")
+        }
+        val grant = args.uuid("grantId")
+        val handle = args.uuid("attachmentHandle")
+        val file = metadata.prepareAttachment(grant, caller, scope, handle, cancellation) ?: unavailable()
+        val result = buildJsonObject {
+            put("attachmentHandle", JsonPrimitive(handle.toString()))
+            put("displayName", JsonPrimitive(file.displayName))
+            put("mime", JsonPrimitive(file.mimeType))
+            put("data_b64", JsonPrimitive(Base64.getEncoder().encodeToString(file.bytes)))
+        }
+        if (cancellation.isCancelled ||
+            grants.resolve(grant, caller, scope, Use.BROWSE_METADATA) == null ||
+            grants.resolve(grant, caller, scope, Use.PREPARE_REVIEWED_ATTACHMENT) == null ||
+            cancellation.isCancelled
+        ) unavailable()
+        return result
+    }
+
     fun forget(grantId: UUID) = metadata.forget(grantId)
 
     private fun list(caller: CallerDecision, args: JsonObject, cancellation: FolderReadCancellation): JsonObject {
@@ -36,24 +73,13 @@ class ScopedMediaFolderListing<Tree : Any>(
             throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "exact scope and grant ID required")
         }
 
-        fun string(key: String): String =
-            (args[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                ?: throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "scope and handles must be strings")
-
-        fun uuid(key: String): UUID {
-            val raw = string(key)
-            if (raw.length != 36) throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "invalid opaque ID")
-            return runCatching { UUID.fromString(raw) }.getOrNull()?.takeIf { it.toString() == raw }
-                ?: throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "invalid opaque ID")
-        }
-
         val scope = try {
-            Scope(string("botId"), string("conversationId"))
+            Scope(args.string("botId"), args.string("conversationId"))
         } catch (_: IllegalArgumentException) {
             throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "invalid scope IDs")
         }
-        val grant = uuid("grantId")
-        val folder = if ("folderHandle" in args) uuid("folderHandle") else null
+        val grant = args.uuid("grantId")
+        val folder = if ("folderHandle" in args) args.uuid("folderHandle") else null
         val selection = "selectAttachments" in args
         if (selection && args["selectAttachments"] != JsonPrimitive(true)) {
             throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "selection requires literal true")
@@ -82,10 +108,22 @@ class ScopedMediaFolderListing<Tree : Any>(
         return result
     }
 
+    private fun JsonObject.string(key: String): String =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?: throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "scope and handles must be strings")
+
+    private fun JsonObject.uuid(key: String): UUID {
+        val raw = string(key)
+        if (raw.length != 36) throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "invalid opaque ID")
+        return runCatching { UUID.fromString(raw) }.getOrNull()?.takeIf { it.toString() == raw }
+            ?: throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "invalid opaque ID")
+    }
+
     private fun unavailable(): Nothing =
         throw EnvelopeException(RemoteError.NOT_FOUND, "folder unavailable")
 
     companion object {
+        const val REVIEW_OP = "filemanager.scoped_media.attachment.review"
         const val OP = "filemanager.scoped_media.folder.list"
     }
 }
