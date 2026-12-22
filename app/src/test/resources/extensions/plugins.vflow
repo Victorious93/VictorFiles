@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "kind": "flow",
+  "id": "demo.plugins",
+  "version": "1.0.0",
+  "name": "Plugins",
+  "host": "VictorSuite",
+  "requests": [
+    "plugins.summary",
+    "toolbox.summary"
+  ],
+  "requires": {},
+  "content": {
+    "steps": [
+      "plugins.summary",
+      "toolbox.summary"
+    ]
+  }
+}

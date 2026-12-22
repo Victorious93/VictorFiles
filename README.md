@@ -169,3 +169,11 @@ Issues and pull requests are welcome. Keep changes focused, match the existing K
 ## License
 
 This repository does not include a top-level LICENSE file yet, so no license is granted beyond what the author states elsewhere. Third-party components keep their own licences (see *Third-party components* above and the per-feature docs). Please open an issue before reusing the code.
+
+## VictorExtensions preview
+
+Open a local .vext, .vtheme or .vflow file to review it. Choose **Select dependency files** to supply all required packages together. The viewer reads only the selected files, with a limit of 128 files including the original, each up to 64 KiB. It displays validated manifests in dependency order. Compare the digest to an independent trusted source. No publisher verification, grants, installation or execution are performed.
+
+External callers can use ACTION_VIEW with a read-granted content URI and one of the custom MIME types application/vnd.victorious.vext, application/vnd.victorious.vtheme or application/vnd.victorious.vflow. Generic JSON stays with existing handlers.
+
+The Kotlin reader and test packages are pinned source copies from [VictorExtensions](https://github.com/Victorious93/victorious-fleet/tree/200929f1ce9b6a08691ab892005e4f73fe5b3115/victor-extensions). Update them together when the shared package contract changes.

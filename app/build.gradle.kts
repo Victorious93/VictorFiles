@@ -150,6 +150,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.code.gson:gson:2.13.2")
     implementation(project(":core"))
     // Includes dx and ASM core in d2j-external. Avoid duplicate definitions.
     implementation("de.femtopedia.dex2jar:dex-translator:2.4.33")
