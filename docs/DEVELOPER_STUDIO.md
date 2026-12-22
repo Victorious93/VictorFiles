@@ -2,7 +2,7 @@
 
 Select one local PNG in Files and open Tools → NinePatch editor. Use zero-based inclusive ranges such as 1-4,7-9. Top and left define stretching. Bottom and right define optional content bounds. Save writes a sibling -edited.9.png. Only source images with transparent borders and black marks are supported. Compare the original interior with a sampled 2× width or height preview. The preview illustrates stretch bands only, without content padding.
 
-Browse DEX → class → method → Flow. Tap a destination to navigate. Source restores the smali. Charts represent normal paths only. Switch and array payload methods remain source-only.
+Browse DEX → class → method → Flow. Tap a destination to navigate. Source restores the smali. Packed and sparse switches show case and default links. Catch links identify protected ranges, including instructions that cannot throw. Data payloads are omitted. Charts limit switches to 512 cases and combined case and handler links to 20,000.
 
 ## DEX ↔ JAR (experimental)
 
@@ -15,6 +15,6 @@ Uses [dex-translator 2.4.33](https://github.com/ThexXTURBOXx/dex2jar/tree/2.4.33
 ## Backlog
 
 - Add multidex, cancellation and modern Java desugaring. Complete license notices before release.
-- Add switch and catch links, and a searchable opcode guide.
+- Add a searchable opcode guide.
 - Integrate cross-file navigation, tabs, translation, XML layout previews, build diagnostics and rollback with existing tools.
 - Extend offline assistance, compatibility checks and version comparisons. Keep VictorRoute, DroidCommand-AI and VictorLinux synchronization optional.

@@ -23,6 +23,13 @@ internal fun methodFlow(source: String): List<FlowStep> {
     require(source.length <= 250000) { "Method too large for chart" }
     val labels = mutableMapOf<String, Int>()
     val code = mutableListOf<String>()
+    val tables = mutableMapOf<String, Map<Int, String>>()
+    val handlers = mutableListOf<List<String>>()
+    val catchPattern = Regex("""\.catch(?:all)?\s*(\S*?)\s*\{\s*(:\S+)\s+\.\.\s+(:[^\s}]+)\s*}\s*(:\S+)""")
+    var pending = ""
+    var payload = ""
+    var key = 0
+    var cases = linkedMapOf<Int, String>()
     var annotationDepth = 0
     for (raw in source.lineSequence()) {
         val line = raw.trim()
@@ -31,28 +38,80 @@ internal fun methodFlow(source: String): List<FlowStep> {
             if (line.startsWith(".end annotation")) annotationDepth--
             continue
         }
+        val token = line.substringBefore('#').trim()
+        if (token.isEmpty()) continue
+        if (payload.isNotEmpty()) {
+            if (token == ".end $payload") {
+                if (payload != "array-data") tables[pending] = cases
+                payload = ""
+                pending = ""
+            } else if (payload != "array-data") {
+                if (payload == "sparse-switch") key = Integer.decode(token.substringBefore("->").trim())
+                val dest = token.substringAfter("->").trim()
+                require(dest.startsWith(":") && cases.size < 512 && cases.put(key++, dest) == null) {
+                    "Invalid or oversized switch"
+                }
+            }
+            continue
+        }
         when {
-            line.startsWith(".packed-switch") || line.startsWith(".sparse-switch") ||
-                line.startsWith(".array-data") -> error("Switch and array payloads require the source view")
-            line.startsWith(":") -> labels[line.takeWhile { !it.isWhitespace() }] = code.size
+            token.startsWith(".catch") -> {
+                val match = catchPattern.matchEntire(token) ?: error("Invalid catch directive")
+                handlers.add(match.groupValues)
+            }
+            token.startsWith(".packed-switch") || token.startsWith(".sparse-switch") ||
+                token.startsWith(".array-data") -> {
+                payload = token.drop(1).takeWhile { !it.isWhitespace() }
+                require(labels.remove(pending) == code.size) { "Missing payload label" }
+                cases = linkedMapOf()
+                if (payload == "packed-switch") key = Integer.decode(token.drop(14).trim())
+            }
+            token.startsWith(":") -> {
+                pending = token
+                labels[pending] = code.size
+            }
             line.isBlank() || line.startsWith(".") || line.startsWith("#") -> continue
             else -> code.add(line)
         }
     }
     require(code.isNotEmpty() && source.contains(".method ")) { "No method body" }
+    require(payload.isEmpty()) { "Unterminated data block" }
+    val catches = mutableMapOf<Int, MutableMap<String, Int>>()
+    var budget = 20000
+    for ((_, type, from, untilLabel, handler) in handlers) {
+        val start = labels.getValue(from)
+        val end = labels.getValue(untilLabel)
+        val dest = labels.getValue(handler)
+        require(start < end && dest in code.indices)
+        budget -= end - start
+        require(budget >= 0) { "Too many handler links" }
+        for (index in start until end)
+            catches.getOrPut(index) { linkedMapOf() }["Catch " + type.ifEmpty { "all" }] = dest
+    }
     return code.mapIndexed { i, line ->
         val op = line.substringBefore(' ')
         val exits = linkedMapOf<String, Int>()
         val conditional = op.startsWith("if-")
         val jump = op.startsWith("goto")
-        require(!op.endsWith("-switch")) { "Switch requires the source view" }
+        val switch = op == "packed-switch" || op == "sparse-switch"
+        if (switch) {
+            val table = tables.getValue(line.substringBefore('#').substringAfterLast(',').trim())
+            budget -= table.size
+            require(budget >= 0 && i < code.lastIndex) { "Invalid or oversized switch graph" }
+            for ((value, label) in table) {
+                val dest = labels.getValue(label)
+                require(dest in code.indices)
+                exits["Case $value"] = dest
+            }
+        }
         if (conditional || jump) {
             val target = labels[line.substringBefore('#').trim().substringAfterLast(' ')]
             require(target != null && target in code.indices) { "Unresolved branch at instruction ${i+1}" }
             exits[if (jump) "Jump" else "True"] = target
         }
         if (!jump && !op.startsWith("return") && op != "throw" && i < code.lastIndex)
-            exits[if (conditional) "False" else "Next"] = i + 1
+            exits[if (conditional) "False" else if (switch) "Default" else "Next"] = i + 1
+        catches[i]?.let { exits.putAll(it) }
         FlowStep(line, exits)
     }
 }
@@ -64,15 +123,24 @@ internal fun MethodChart(source: String) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     Column(Modifier.padding(horizontal = 12.dp)) {
-        Text("Normal paths only · exception handlers excluded from links", style = MaterialTheme.typography.labelMedium)
+        Text("Catch links show protected ranges · tap a target to jump", style = MaterialTheme.typography.labelMedium)
         LazyColumn(state = state) {
             itemsIndexed(steps) { i, step ->
                 OutlinedCard(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                     Text("${i+1}   ${step.code}", Modifier.padding(10.dp))
-                    Row {
+                    Column {
                         if (step.exits.isEmpty()) Text("End", Modifier.padding(10.dp))
                         step.exits.forEach { (label, dest) ->
                             TextButton(onClick = { scope.launch { state.scrollToItem(dest) } }) {
+                                val color = MaterialTheme.colorScheme.primary
+                                androidx.compose.foundation.Canvas(Modifier.size(28.dp, 20.dp)) {
+                                    val tip = androidx.compose.ui.geometry.Offset(size.width * .75f, size.height * .6f)
+                                    val start = androidx.compose.ui.geometry.Offset(2.dp.toPx(), 0f)
+                                    drawLine(color, start, start.copy(y = tip.y), 2.dp.toPx())
+                                    drawLine(color, start.copy(y = tip.y), tip, 2.dp.toPx())
+                                    for (dy in listOf(-4f, 4f))
+                                        drawLine(color, tip, tip.copy(x = tip.x - 5.dp.toPx(), y = tip.y + dy.dp.toPx()), 2.dp.toPx())
+                                }
                                 Text("$label → ${dest+1}")
                             }
                         }
