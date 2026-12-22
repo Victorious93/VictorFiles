@@ -51,4 +51,18 @@ return-void
     val source = ".method test()V\nfill-array-data v0, :data\nreturn-void\n:data\n.array-data 1\n0x1t\n.end array-data\n.end method"
     check(methodFlow(source).size == 2)
  }
+
+ @org.junit.Test fun graphRoutes() {
+    val graph = flowEdges(listOf(
+        FlowStep("if", mapOf("True" to 2, "False" to 1)),
+        FlowStep("goto", mapOf("Jump" to 0)),
+        FlowStep("nop", mapOf("Next" to 3)),
+        FlowStep("goto", mapOf("Jump" to 3))
+    ))
+    check(graph.size == 4)
+    check(graph.take(3).map { it.lane }.distinct().size == 3)
+    check(graph.last() == FlowEdge(3,3,"Jump",0))
+    val dense = flowEdges(listOf(FlowStep("switch", (1..20).associate { "Case $it" to 0 })))
+    check(dense.size == 20 && dense.all { it.lane in 0..5 })
+ }
 }

@@ -3,6 +3,11 @@ package ai.victorious.filemanager.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -122,7 +127,13 @@ internal fun MethodChart(source: String) {
     val steps = result.getOrElse { Text(it.message ?: "Unavailable"); return }
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var graph by remember(source) { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 12.dp)) {
+        TextButton(onClick = { graph = !graph }) { Text(if (graph) "Show list" else "Show graph") }
+        if (graph) {
+            FlowGraph(steps)
+            return@Column
+        }
         Text("Catch links show protected ranges · tap a target to jump", style = MaterialTheme.typography.labelMedium)
         LazyColumn(state = state) {
             itemsIndexed(steps) { i, step ->
@@ -330,4 +341,107 @@ internal fun PatchDialog(file: File, close: () -> Unit, notify: (String) -> Unit
                 }
             }) { Text(if (saving) "Saving…" else "Save copy") }
         })
+}
+
+internal data class FlowEdge(val start: Int, val end: Int, val label: String, val lane: Int = 0)
+
+internal fun flowEdges(steps: List<FlowStep>): List<FlowEdge> {
+    val lanes = IntArray(6) { -1 }
+    val edges = mutableListOf<FlowEdge>()
+    steps.forEachIndexed { i, step ->
+        step.exits.forEach { (label, target) ->
+            if (label != "Next" || target != i + 1) edges.add(FlowEdge(i, target, label))
+        }
+    }
+    return edges.sortedBy { minOf(it.start, it.end) }.map { edge ->
+        val first = minOf(edge.start, edge.end)
+        val free = lanes.indexOfFirst { it < first }
+        val lane = if (free >= 0) free else lanes.indices.minBy { lanes[it] }
+        lanes[lane] = maxOf(lanes[lane], edge.start, edge.end)
+        edge.copy(lane = lane)
+    }
+}
+
+@Composable
+private fun FlowGraph(steps: List<FlowStep>) {
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var selected by remember(steps) { mutableIntStateOf(0) }
+    var zoom by remember { mutableIntStateOf(100) }
+    val scale = zoom / 100f
+    val edges = remember(steps) { flowEdges(steps) }
+    val emphasis = MaterialTheme.colorScheme.primary
+    val normal = MaterialTheme.colorScheme.outline
+    val warning = MaterialTheme.colorScheme.error
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        TextButton({ zoom -= 20 }, enabled = zoom > 60) { Text("−") }
+        TextButton({ zoom = 100 }) { Text("$zoom%") }
+        TextButton({ zoom += 20 }, enabled = zoom < 160) { Text("+") }
+        TextButton({ scope.launch { state.scrollToItem(selected) } }) { Text("Find #${selected+1}") }
+    }
+    Text(steps[selected].code, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodySmall)
+    key(selected) {
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            if (steps[selected].exits.isEmpty()) Text("End of path")
+            steps[selected].exits.forEach { (label, target) ->
+                TextButton(onClick = {
+                    selected = target
+                    scope.launch { state.scrollToItem(target) }
+                }) { Text("$label → ${target+1}") }
+            }
+        }
+    }
+    val gutter = (72 * scale).dp
+    val height = (80 * scale).dp
+    val visibleEdges = remember(edges, selected) {
+        if (edges.size > 600) edges.filter { it.start == selected }
+        else edges.sortedBy { it.start == selected }
+    }
+    if (edges.size > 600) Text("Branch lines for selected instruction only", style = MaterialTheme.typography.labelSmall)
+    LazyColumn(state = state, modifier = Modifier.fillMaxSize().drawBehind {
+        val info = state.layoutInfo.visibleItemsInfo
+        val first = info.firstOrNull() ?: return@drawBehind
+        val last = info.last()
+        val h = first.size.toFloat()
+        val x = gutter.toPx()
+        val unit = 1.dp.toPx() * scale
+        fun center(index: Int) = first.offset + (index - first.index + .5f) * h
+        for (edge in visibleEdges) {
+            if (maxOf(edge.start,edge.end) < first.index || minOf(edge.start,edge.end) > last.index) continue
+            val active = edge.start == selected
+            val color = when {
+                edge.label.startsWith("Catch") -> warning
+                active -> emphasis
+                else -> normal
+            }.copy(alpha = if (active) 1f else .42f)
+            val width = unit * if (active) 2.4f else 1.3f
+            val lane = x - (14 + edge.lane * 10) * unit
+            val y = center(edge.start) + 8 * unit
+            val dest = center(edge.end) - 8 * unit
+            drawLine(color, Offset(x,y), Offset(lane,y), width)
+            drawLine(color, Offset(lane,y), Offset(lane,dest), width)
+            drawLine(color, Offset(lane,dest), Offset(x,dest), width)
+            for (sign in -1..1 step 2)
+                drawLine(color, Offset(x - 5*unit,dest + sign*4*unit), Offset(x,dest), width)
+        }
+        for (item in info) {
+            if (steps[item.index].exits["Next"] != item.index + 1) continue
+            val mid = (x + size.width) / 2
+            val bottom = item.offset + h
+            drawLine(normal, Offset(mid,bottom-10*unit), Offset(mid,bottom+10*unit), 2*unit)
+            for (sign in -1..1 step 2)
+                drawLine(normal, Offset(mid+sign*4*unit,bottom+4*unit), Offset(mid,bottom+10*unit), 2*unit)
+        }
+    }) {
+        itemsIndexed(steps) { i, step ->
+            OutlinedCard(onClick = { selected = i },
+                modifier = Modifier.fillMaxWidth().height(height).padding(start = gutter, top = (10*scale).dp, bottom = (10*scale).dp),
+                colors = CardDefaults.outlinedCardColors(containerColor = if (selected == i)
+                    MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)) {
+                Text("${i+1}   ${step.code}", Modifier.padding((6*scale).dp), fontSize = (13*scale).sp,
+                    lineHeight = (16*scale).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
