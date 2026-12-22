@@ -51,16 +51,16 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
         }
     }
 
-    class Target(val appPackage: String, val scope: Scope, val caller: CallerDecision)
-    data class Summary(val id: UUID, val appPackage: String, val scope: Scope)
+    class Target(val appPackage: String, val scope: Scope, val caller: CallerDecision, val selection: Boolean)
+    data class Summary(val id: UUID, val appPackage: String, val scope: Scope, val selection: Boolean)
     private val active = mutableMapOf<UUID, Target>()
     private val _summaries = MutableStateFlow(emptyList<Summary>())
     val summaries = _summaries.asStateFlow()
 
-    fun pickerTarget(pkg: String, botId: String, conversationId: String): Target? {
+    fun pickerTarget(pkg: String, botId: String, conversationId: String, selection: Boolean = false): Target? {
         val caller = currentPinnedCaller(pkg) ?: return null
         val scope = runCatching { Scope(botId, conversationId) }.getOrNull() ?: return null
-        return Target(pkg, scope, caller)
+        return Target(pkg, scope, caller, selection)
     }
 
     @Synchronized
@@ -68,7 +68,8 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
         if ((resultFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) return false
         val current = currentPinnedCaller(target.appPackage) ?: return false
         if (current.matchedCert != target.caller.matchedCert) return false
-        val id = grants.registerPickedTree(current, target.scope, setOf(use), uri, TTL_MILLIS) ?: return false
+        val uses = if (target.selection) setOf(use, Use.PREPARE_REVIEWED_ATTACHMENT) else setOf(use)
+        val id = grants.registerPickedTree(current, target.scope, uses, uri, TTL_MILLIS) ?: return false
         active[id] = target
         refresh()
         return id in active
@@ -110,7 +111,7 @@ internal class LocalMediaFolders(context: Context, private val policy: CallerPol
     }
 
     private fun publishSummaries() {
-        _summaries.value = active.map { (id, target) -> Summary(id, target.appPackage, target.scope) }
+        _summaries.value = active.map { (id, target) -> Summary(id, target.appPackage, target.scope, target.selection) }
     }
 
     private fun currentPinnedCaller(pkg: String): CallerDecision? {
