@@ -4,9 +4,17 @@ Select one local PNG in Files and open Tools → NinePatch editor. Use zero-base
 
 Browse DEX → class → method → Flow. Tap a destination to navigate. Source restores the smali. Charts represent normal paths only. Switch and array payload methods remain source-only.
 
+## DEX ↔ JAR (experimental)
+
+Select one local .dex or .jar in Files, then open Tools → DEX ↔ JAR. Output goes beside the input as NAME-converted.jar or NAME-converted.dex. Existing results are preserved. Only process trusted build artifacts. This runs in the app process.
+
+One DEX (035, 037, 038, 039) or a Java 8 or older class archive, up to 2,048 classes and 8 MiB input (also 8 MiB expanded JAR). No multidex, desugaring, resources or signature preservation. Class counts are checked. Translation can change behavior. Validate the output before use.
+
+Uses [dex-translator 2.4.33](https://github.com/ThexXTURBOXx/dex2jar/tree/2.4.33) and its bundled dx. Review the binary record reader when upgrading. Do not add a second dx or ASM core jar.
+
 ## Backlog
 
-- Validate Android-compatible D8 and DEX-to-JAR engines, licensing, multidex, cancellation, and round-trip fixtures before exposing conversion.
+- Add multidex, cancellation and modern Java desugaring. Complete license notices before release.
 - Add rendered stretch previews, switch and catch links, and a searchable opcode guide.
 - Integrate cross-file navigation, tabs, translation, XML layout previews, build diagnostics and rollback with existing tools.
 - Extend offline assistance, compatibility checks and version comparisons. Keep VictorRoute, DroidCommand-AI and VictorLinux synchronization optional.
