@@ -32,7 +32,7 @@ class ScopedMediaFolderListing<Tree : Any>(
 
     private fun list(caller: CallerDecision, args: JsonObject, cancellation: FolderReadCancellation): JsonObject {
         val required = setOf("botId", "conversationId", "grantId")
-        if (args.keys != required && args.keys != required + "folderHandle") {
+        if (!args.keys.containsAll(required) || (args.keys - required - "folderHandle" - "selectAttachments").isNotEmpty()) {
             throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "exact scope and grant ID required")
         }
 
@@ -54,7 +54,16 @@ class ScopedMediaFolderListing<Tree : Any>(
         }
         val grant = uuid("grantId")
         val folder = if ("folderHandle" in args) uuid("folderHandle") else null
-        val snapshot = metadata.list(grant, caller, scope, folder, cancellation, includeAttachmentHandles = false)
+        val selection = "selectAttachments" in args
+        if (selection && args["selectAttachments"] != JsonPrimitive(true)) {
+            throw EnvelopeException(RemoteError.INVALID_PARAMETERS, "selection requires literal true")
+        }
+        fun permitted() = !cancellation.isCancelled &&
+            grants.resolve(grant, caller, scope, Use.BROWSE_METADATA) != null &&
+            (!selection || grants.resolve(grant, caller, scope, Use.PREPARE_REVIEWED_ATTACHMENT) != null) &&
+            !cancellation.isCancelled
+        if (selection && !permitted()) unavailable()
+        val snapshot = metadata.list(grant, caller, scope, folder, cancellation, includeAttachmentHandles = selection)
             ?: unavailable()
         val result = buildJsonObject {
             put("limited", JsonPrimitive(snapshot.limited))
@@ -62,13 +71,14 @@ class ScopedMediaFolderListing<Tree : Any>(
                 buildJsonObject {
                     put("displayName", JsonPrimitive(entry.displayName))
                     put("directory", JsonPrimitive(entry.folderHandle != null))
+                    entry.attachmentHandle?.let { put("attachmentHandle", JsonPrimitive(it.toString())) }
                     entry.folderHandle?.let { put("folderHandle", JsonPrimitive(it.toString())) }
                 }
             }))
         }
         // Recheck after constructing the reply; do not make the opaque handle a
         // bearer credential or leak why a particular grant was unavailable.
-        if (cancellation.isCancelled || grants.resolve(grant, caller, scope, Use.BROWSE_METADATA) == null || cancellation.isCancelled) unavailable()
+        if (!permitted()) unavailable()
         return result
     }
 
