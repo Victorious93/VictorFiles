@@ -81,7 +81,7 @@ class BridgeExecutor(
         if (request.operation != EnvelopeOp.REMOTE_COMMAND) return null
         val action = request.parameters["actionRef"] as? JsonPrimitive ?: return null
         return action.content.takeIf {
-            action.isString && it in setOf(ScopedMediaGrantDiscovery.OP, ScopedMediaFolderListing.OP)
+            action.isString && it in setOf(ScopedMediaGrantDiscovery.OP, ScopedMediaFolderListing.OP, ScopedMediaFolderListing.REVIEW_OP)
         }
     }
 
