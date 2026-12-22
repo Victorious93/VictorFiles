@@ -308,17 +308,19 @@ private fun DexPane(target: File, isDexOnly: Boolean, nav: DexNav, setNav: (DexN
         }
         is DexNav.MethodView -> {
             val smali = classSmali?.takeIf { it.first == nav.cls.descriptor }?.second ?: return Loading()
+            var chart by remember(smali, nav.signature) { mutableStateOf(false) }
             val text = remember(smali, nav.signature) { SmaliText.method(smali, nav.signature) ?: "Method not found" }
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(nav.signature, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { chart = !chart }) { Text(if (chart) "Source" else "Flow") }
                     TextButton(onClick = {
                         val base = DexTools.smaliExportFile(surgeryExportRoot(target), nav.cls.descriptor)
                         val safe = nav.signature.substringBefore('(').replace(Regex("[^A-Za-z0-9_$-]"), "_")
                         scope.launch { exportAndOpen(File(base.parentFile, base.nameWithoutExtension + "." + safe + ".smali"), text, onEvent) }
                     }) { Text("Export") }
                 }
-                CodeText(text)
+                if (chart) MethodChart(text) else CodeText(text)
             }
         }
         is DexNav.StringsView -> DexStringsView(nav.source)
