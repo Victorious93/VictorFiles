@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "kind": "theme",
+  "id": "demo.night",
+  "version": "1.0.0",
+  "name": "Night",
+  "host": "VictorRoot",
+  "requests": [],
+  "requires": {},
+  "content": {
+    "background": "#101820",
+    "foreground": "#F0F5FF",
+    "accent": "#68DFBD"
+  }
+}

@@ -48,7 +48,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-fun defaultMode(file: File): ViewerMode = when (FileKinds.detect(file)) {
+fun defaultMode(file: File): ViewerMode = if (extensionPackage(file.name)) ViewerMode.VICTOR_EXTENSION else when (FileKinds.detect(file)) {
     FileKind.TEXT -> ViewerMode.TEXT
     FileKind.IMAGE -> ViewerMode.IMAGE
     FileKind.VIDEO -> ViewerMode.VIDEO

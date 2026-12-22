@@ -150,6 +150,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.code.gson:gson:2.13.2")
     implementation(project(":core"))
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.apksig)

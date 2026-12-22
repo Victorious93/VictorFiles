@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "kind": "extension",
+  "id": "demo.health",
+  "version": "1.0.0",
+  "name": "Health",
+  "host": "VictorRoot",
+  "requests": [
+    "toolbox.summary"
+  ],
+  "requires": {},
+  "content": {
+    "title": "Visible utilities",
+    "source": "toolbox.summary"
+  }
+}

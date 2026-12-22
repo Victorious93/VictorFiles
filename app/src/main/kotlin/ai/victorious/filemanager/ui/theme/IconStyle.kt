@@ -1,6 +1,18 @@
 package ai.victorious.filemanager.ui.theme
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.sharp.AccountTree
+import androidx.compose.material.icons.sharp.Palette
+import androidx.compose.material.icons.sharp.Extension
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
@@ -71,6 +83,7 @@ enum class FileCategory(val hue: Long) {
     PDF(0xFFD93025),
     CODE(0xFF4285F4),
     DOCUMENT(0xFF1E88E5),
+    VEXT(0xFF00897B), VTHEME(0xFFAB47BC), VFLOW(0xFF1976D2),
     OTHER(0xFF78909C),
     ;
 
@@ -92,6 +105,9 @@ fun fileCategory(name: String, isDirectory: Boolean): FileCategory {
     if (isDirectory) return FileCategory.FOLDER
     val ext = name.substringAfterLast('.', "").lowercase()
     return when (ext) {
+        "vext" -> FileCategory.VEXT
+        "vtheme" -> FileCategory.VTHEME
+        "vflow" -> FileCategory.VFLOW
         in IMAGE_EXT -> FileCategory.IMAGE
         in VIDEO_EXT -> FileCategory.VIDEO
         in AUDIO_EXT -> FileCategory.AUDIO
@@ -106,6 +122,9 @@ fun fileCategory(name: String, isDirectory: Boolean): FileCategory {
 
 fun FileCategory.icon(style: IconStyle): ImageVector = when (style) {
     IconStyle.OUTLINED -> when (this) {
+        FileCategory.VEXT -> Icons.Outlined.Extension
+        FileCategory.VTHEME -> Icons.Outlined.Palette
+        FileCategory.VFLOW -> Icons.Outlined.AccountTree
         FileCategory.FOLDER -> Icons.Outlined.Folder
         FileCategory.IMAGE -> Icons.Outlined.Image
         FileCategory.VIDEO -> Icons.Outlined.VideoFile
@@ -118,6 +137,9 @@ fun FileCategory.icon(style: IconStyle): ImageVector = when (style) {
         FileCategory.OTHER -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
     IconStyle.ROUNDED -> when (this) {
+        FileCategory.VEXT -> Icons.Rounded.Extension
+        FileCategory.VTHEME -> Icons.Rounded.Palette
+        FileCategory.VFLOW -> Icons.Rounded.AccountTree
         FileCategory.FOLDER -> Icons.Rounded.Folder
         FileCategory.IMAGE -> Icons.Rounded.Image
         FileCategory.VIDEO -> Icons.Rounded.VideoFile
@@ -130,6 +152,9 @@ fun FileCategory.icon(style: IconStyle): ImageVector = when (style) {
         FileCategory.OTHER -> Icons.AutoMirrored.Rounded.InsertDriveFile
     }
     IconStyle.SHARP -> when (this) {
+        FileCategory.VEXT -> Icons.Sharp.Extension
+        FileCategory.VTHEME -> Icons.Sharp.Palette
+        FileCategory.VFLOW -> Icons.Sharp.AccountTree
         FileCategory.FOLDER -> Icons.Sharp.Folder
         FileCategory.IMAGE -> Icons.Sharp.Image
         FileCategory.VIDEO -> Icons.Sharp.VideoFile
@@ -142,6 +167,9 @@ fun FileCategory.icon(style: IconStyle): ImageVector = when (style) {
         FileCategory.OTHER -> Icons.AutoMirrored.Sharp.InsertDriveFile
     }
     IconStyle.FILLED, IconStyle.COLOURFUL -> when (this) {
+        FileCategory.VEXT -> Icons.Filled.Extension
+        FileCategory.VTHEME -> Icons.Filled.Palette
+        FileCategory.VFLOW -> Icons.Filled.AccountTree
         FileCategory.FOLDER -> Icons.Filled.Folder
         FileCategory.IMAGE -> Icons.Filled.Image
         FileCategory.VIDEO -> Icons.Filled.VideoFile
