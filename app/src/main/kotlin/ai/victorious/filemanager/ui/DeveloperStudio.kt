@@ -96,6 +96,61 @@ internal fun parseMarks(value: String, size: Int): List<IntRange> {
     }
 }
 
+/** Inverse pixel map. Fixed runs keep their width. Stretch runs share extra pixels proportionally. */
+internal fun previewAxis(size: Int, ranges: List<IntRange>, extra: Int, limit: Int): IntArray {
+    val stretch = BooleanArray(size)
+    for (range in ranges) for (i in range) stretch[i] = true
+    val total = stretch.count { it }
+    require(total > 0 && extra >= 0 && limit > 0)
+    val output = size + extra
+    val samples = minOf(output, limit)
+    val map = IntArray(samples)
+    var sample = 0
+    var elastic = 0
+    for (i in 0 until size) {
+        if (stretch[i]) elastic++
+        val end = i + 1 + elastic * extra / total
+        while (sample < samples && (2 * sample + 1) * output < 2 * samples * end) {
+            map[sample++] = i
+        }
+    }
+    return map
+}
+
+internal fun stretchedImage(image: Bitmap, marks: List<List<IntRange>>, wide: Boolean): Bitmap {
+    val w = image.width
+    val h = image.height
+    val dx = if (wide) w else 0
+    val dy = if (wide) 0 else h
+    val scale = minOf(1f, 768f / (w+dx), 384f / (h+dy))
+    val xs = previewAxis(w, marks[0], dx, maxOf(1, ((w+dx)*scale).toInt()))
+    val ys = previewAxis(h, marks[1], dy, maxOf(1, ((h+dy)*scale).toInt()))
+    val row = IntArray(w)
+    val pixels = IntArray(xs.size * ys.size)
+    for (y in ys.indices) {
+        image.getPixels(row, 0, w, 0, ys[y], w, 1)
+        for (x in xs.indices) pixels[y * xs.size + x] = row[xs[x]]
+    }
+    return Bitmap.createBitmap(pixels, xs.size, ys.size, Bitmap.Config.ARGB_8888)
+}
+
+@Composable
+private fun StretchPreview(image: Bitmap, marks: List<List<IntRange>>) {
+    var wide by remember { mutableStateOf(true) }
+    val preview by produceState<Bitmap?>(null, image, marks.take(2), wide) {
+        value = null
+        delay(120)
+        value = withContext(Dispatchers.Default) { stretchedImage(image, marks, wide) }
+    }
+    Row {
+        TextButton(onClick = { wide = true }, enabled = !wide) { Text("2× width") }
+        TextButton(onClick = { wide = false }, enabled = wide) { Text("2× height") }
+    }
+    Box(Modifier.fillMaxWidth().height(108.dp)) {
+        preview?.let { Image(it.asImageBitmap(), "Stretched preview", Modifier.fillMaxSize()) }
+    }
+}
+
 private data class PatchSource(val image: Bitmap, val marks: List<String>)
 
 private fun readSource(file: File): PatchSource {
@@ -180,6 +235,7 @@ internal fun PatchDialog(file: File, close: () -> Unit, notify: (String) -> Unit
                 if (image != null) {
                     Image(image.asImageBitmap(), file.name, Modifier.fillMaxWidth().height(96.dp))
                     Text("${image.width} × ${image.height} · Inclusive pixels from 0. Separate stretch ranges with commas. Content bounds are optional.")
+                    if (parsed != null) StretchPreview(image, parsed)
                     marks.forEachIndexed { i, value ->
                         OutlinedTextField(value, { next ->
                             marks = marks.toMutableList().apply { set(i,next) }
