@@ -31,6 +31,8 @@ class ScopedMediaFolderListingTest {
     private var permissionCheck: () -> Unit = {}
     private var queried = 0
     private var fileReads = 0
+    private var content: ByteArray? = null
+    private var onRead: () -> Unit = {}
     private var nonce = 0
     private var afterQuery: () -> Unit = {}
     private var supported = true
@@ -57,7 +59,8 @@ class ScopedMediaFolderListingTest {
 
         override fun readFile(tree: String, providerId: String, expectedName: String, limit: Int, cancellation: FolderReadCancellation): ScopedFolderMetadata.PreparedFile? {
             fileReads++
-            error("metadata must never read bytes")
+            onRead()
+            return ScopedFolderMetadata.PreparedFile(expectedName, "image/png", content ?: error("unexpected read"))
         }
     }
     private val listing = ScopedMediaFolderListing(grants, provider)
@@ -70,7 +73,7 @@ class ScopedMediaFolderListingTest {
 
     private fun bridge(callerPolicy: CallerPolicy) = BridgeExecutor(
         "fm-test", policy = callerPolicy, externalControlEnabled = { enabled }, clock = { wall },
-        extraOps = listOf(listing.op()),
+        extraOps = listOf(listing.op(), listing.reviewOp()),
     )
 
     private fun args(id: UUID = grant, s: Scope = scope, folder: String? = null): JsonObject {
@@ -83,9 +86,9 @@ class ScopedMediaFolderListingTest {
         return JsonObject(values)
     }
 
-    private fun request(a: JsonObject = args(), op: String = EnvelopeOp.REMOTE_COMMAND, time: Long = wall): String {
+    private fun request(a: JsonObject = args(), op: String = EnvelopeOp.REMOTE_COMMAND, time: Long = wall, action: String = ScopedMediaFolderListing.OP): String {
         val p = JsonObject(mapOf(
-            "actionRef" to JsonPrimitive(ScopedMediaFolderListing.OP),
+            "actionRef" to JsonPrimitive(action),
             "args" to a,
             "timestampMs" to JsonPrimitive(time),
             "ttlMs" to JsonPrimitive(10_000),
@@ -237,5 +240,42 @@ class ScopedMediaFolderListingTest {
         }
         assertEquals(0, queried)
         assertEquals(0, fileReads)
+    }
+
+    private fun selectedArgs(): JsonObject {
+        val rows = ok(call(request(selection()))).getValue("entries").jsonArray
+        return JsonObject(args() + ("attachmentHandle" to rows.last().jsonObject.getValue("attachmentHandle")))
+    }
+
+    private fun review(input: JsonObject) = call(request(input, action = ScopedMediaFolderListing.REVIEW_OP))
+
+    @Test fun returnsOnlyBoundedSelectedContent() {
+        val input = selectedArgs()
+        content = byteArrayOf(1, 2, 3)
+        val result = requireNotNull(review(input).result)
+        assertEquals(setOf("displayName", "mime", "attachmentHandle", "data_b64"), result.keys)
+        assertEquals(input["attachmentHandle"], result["attachmentHandle"])
+        assertEquals(JsonPrimitive("AQID"), result["data_b64"])
+        assertEquals(1, fileReads)
+    }
+
+    @Test fun rejectsPathsWrongScopesForgottenHandlesAndForeignGrantsBeforeOpening() {
+        val input = selectedArgs()
+        error(RemoteError.INVALID_PARAMETERS, review(JsonObject(input + ("path" to JsonPrimitive("/private")))))
+        error(RemoteError.NOT_FOUND, review(JsonObject(input + ("conversationId" to JsonPrimitive("other")))))
+        error(RemoteError.NOT_FOUND, review(JsonObject(input + ("grantId" to JsonPrimitive(register().toString())))))
+        listing.forget(grant)
+        error(RemoteError.NOT_FOUND, review(input))
+        assertEquals(0, fileReads)
+    }
+
+    @Test fun oversizeAndRevocationDuringReadSuppressContent() {
+        val input = selectedArgs()
+        content = ByteArray(128 * 1024 + 1)
+        error(RemoteError.NOT_FOUND, review(input))
+        content = byteArrayOf(1)
+        onRead = { grants.revoke(grant) }
+        error(RemoteError.NOT_FOUND, review(input))
+        assertEquals(2, fileReads)
     }
 }
