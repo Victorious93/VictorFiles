@@ -82,13 +82,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class ViewerMode { TEXT, HEX, IMAGE, MEDIA_INFO, ARCHIVE, GALLERY, VIDEO, AUDIO, PDF, FONT }
+enum class ViewerMode { VICTOR_EXTENSION, TEXT, HEX, IMAGE, MEDIA_INFO, ARCHIVE, GALLERY, VIDEO, AUDIO, PDF, FONT }
 
 data class ViewerRequest(val path: String, val mode: ViewerMode)
 
 @Composable
 fun ViewerHost(request: ViewerRequest, extractDir: String, onClose: () -> Unit, onMessage: (String) -> Unit) {
     when (request.mode) {
+        ViewerMode.VICTOR_EXTENSION -> ExtensionPreview(request.path, null, onClose)
         ViewerMode.TEXT -> TextEditorScreen(File(request.path), onClose, onMessage)
         ViewerMode.HEX -> HexEditorScreen(File(request.path), onClose, onMessage)
         ViewerMode.IMAGE -> ImagePreviewScreen(File(request.path), onClose)

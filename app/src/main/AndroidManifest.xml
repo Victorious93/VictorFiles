@@ -61,6 +61,18 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.VictoriousFileManager">
+        <activity android:name=".ui.ExtensionReviewActivity" android:exported="true"
+            android:label="VictorFiles extension review">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.victorious.vext" />
+                <data android:mimeType="application/vnd.victorious.vtheme" />
+                <data android:mimeType="application/vnd.victorious.vflow" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

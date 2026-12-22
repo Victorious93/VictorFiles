@@ -903,6 +903,10 @@ private fun FileTile(
 
 @Composable
 private fun OpenWithItems(path: String, onEvent: (UiEvent) -> Unit, dismiss: () -> Unit) {
+    if (extensionPackage(path)) DropdownMenuItem(text = { Text("Review VictorExtension") }, onClick = {
+        dismiss()
+        onEvent(UiEvent.OpenFile(path, ViewerMode.VICTOR_EXTENSION))
+    })
     DropdownMenuItem(text = { Text("Properties / checksums") }, onClick = { dismiss(); onEvent(UiEvent.ShowProperties(path)) })
     listOf(
         "Open in text editor" to ViewerMode.TEXT,
