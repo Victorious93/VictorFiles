@@ -126,6 +126,7 @@ fun ToolsPane(state: UiState, onEvent: (UiEvent) -> Unit) {
     val files = selectedFiles(state)
     var askZipPassword by remember { mutableStateOf(false) }
     var askCreateArchive by remember { mutableStateOf(false) }
+    var converting by remember { mutableStateOf(false) }
     var patchFile by remember { mutableStateOf<File?>(null) }
     patchFile?.let { file ->
         PatchDialog(file, { patchFile = null }) { onEvent(UiEvent.ShowMessage(it)) }
@@ -204,6 +205,34 @@ fun ToolsPane(state: UiState, onEvent: (UiEvent) -> Unit) {
         item {
             ToolItem(Icons.Outlined.Shield, "Secure folder", "Biometric-locked, encrypted at rest (${files.size} selected)") {
                 onEvent(UiEvent.OpenTool(ToolRequest.SecureFolder(files.map { it.absolutePath }, dir)))
+            }
+        }
+        item {
+            ToolItem(Icons.Outlined.Build, if (converting) "Converting…" else "DEX ↔ JAR",
+                "One local DEX or Java 8 JAR · classes only · 8 MiB max · saves a copy") convert@{
+                if (converting) return@convert
+                val input = files.singleOrNull()
+                if (input == null || input.extension.lowercase() !in setOf("dex", "jar")) {
+                    onEvent(UiEvent.ShowMessage("Select one DEX or JAR in Files first"))
+                    return@convert
+                }
+                converting = true
+                scope.launch {
+                    try {
+                        val output = withContext(Dispatchers.IO) {
+                            BytecodeConversion.convert(input, context.cacheDir)
+                        }
+                        onEvent(UiEvent.ShowMessage("Saved ${output.name}"))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        onEvent(UiEvent.ShowMessage(e.message ?: "Unsupported bytecode"))
+                    } catch (e: LinkageError) {
+                        onEvent(UiEvent.ShowMessage("Converter unavailable on this Android version"))
+                    } finally {
+                        converting = false
+                    }
+                }
             }
         }
         item {
