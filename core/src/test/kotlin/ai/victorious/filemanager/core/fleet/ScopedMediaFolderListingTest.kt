@@ -68,7 +68,7 @@ class ScopedMediaFolderListingTest {
     private val bridge = bridge(policy)
 
     private fun register(s: Scope = scope): UUID = requireNotNull(
-        grants.registerPickedTree(actor, s, setOf(Use.BROWSE_METADATA, Use.PREPARE_REVIEWED_ATTACHMENT), "private-tree", 20L),
+        grants.registerPickedTree(actor, s, setOf(Use.BROWSE_METADATA, Use.PREPARE_REVIEWED_ATTACHMENT, Use.READ_REVIEW_CONTENT), "private-tree", 20L),
     )
 
     private fun bridge(callerPolicy: CallerPolicy) = BridgeExecutor(
@@ -277,5 +277,15 @@ class ScopedMediaFolderListingTest {
         onRead = { grants.revoke(grant) }
         error(RemoteError.NOT_FOUND, review(input))
         assertEquals(2, fileReads)
+    }
+
+    @Test fun selectionDoesNotAuthorizeContent() {
+        val id = requireNotNull(grants.registerPickedTree(
+            actor, scope, setOf(Use.BROWSE_METADATA, Use.PREPARE_REVIEWED_ATTACHMENT), "selection-tree", 20L,
+        ))
+        val rows = ok(call(request(selection(id)))).getValue("entries").jsonArray
+        val input = JsonObject(args(id) + ("attachmentHandle" to rows.last().jsonObject.getValue("attachmentHandle")))
+        error(RemoteError.NOT_FOUND, review(input))
+        assertEquals(0, fileReads)
     }
 }
