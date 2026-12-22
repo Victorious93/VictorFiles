@@ -168,7 +168,7 @@ class FileManagerApplication : Application() {
             // UNIFIED_BACKUP default: remote callers can never export/import settings.
             configRemoteAllowed = false,
             confirmationBroker = confirmations,
-            extraOps = listOf(localMediaFolders.discoveryOp, localMediaFolders.listingOp),
+            extraOps = listOf(localMediaFolders.discoveryOp, localMediaFolders.listingOp, localMediaFolders.reviewOp),
             scopedReads = scopedReadWorker,
             scopedDeliveryAllowed = localMediaFolders::mayDeliver,
             // Media Pro player; idle -> no_session. Keyboard debug (pinned) is scoped to media.*.
