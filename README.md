@@ -172,8 +172,14 @@ This repository does not include a top-level LICENSE file yet, so no license is 
 
 ## VictorExtensions preview
 
-Open a local .vext, .vtheme or .vflow file to review it. Choose **Select dependency files** to supply all required packages together. The viewer reads only the selected files, with a limit of 128 files including the original, each up to 64 KiB. It displays validated manifests in dependency order. Compare the digest to an independent trusted source. No publisher verification, grants, installation or execution are performed.
+Open a local .vext, .vtheme or .vflow file to review it. Choose **Select dependency files** to supply all required packages together. The viewer reads only the selected files, with a limit of 128 files including the original, each up to 64 KiB. It displays validated manifests in dependency order. Compare the digest to an independent trusted source. Publisher verification is optional. No grants, installation or execution are performed.
 
 External callers can use ACTION_VIEW with a read-granted content URI and one of the custom MIME types application/vnd.victorious.vext, application/vnd.victorious.vtheme or application/vnd.victorious.vflow. Generic JSON stays with existing handlers.
 
 The Kotlin reader and test packages are pinned source copies from [VictorExtensions](https://github.com/Victorious93/victorious-fleet/tree/200929f1ce9b6a08691ab892005e4f73fe5b3115/victor-extensions). Update them together when the shared package contract changes.
+
+## Optional publisher check
+
+After reviewing a VictorExtensions batch, choose a P-256 DER public key for each package ID. Confirm the displayed SHA-256 fingerprint using a trusted independent source. Select every original file together with its detached signature, named by appending .sig to the entire filename. For example, select health.vext and health.vext.sig. Use distinct filenames.
+
+Verification checks all dependencies and compares the signed bytes with the digests in the open preview. Revoke any key to invalidate the batch. Keys are retained only for this review. Leaving the screen, replacing the selection or recreating the activity discards trust. This does not execute packages, verify real-world identities or grant permissions. [Publisher tooling and signature format](https://github.com/Victorious93/victorious-fleet/blob/677f93ff6d8f3fd0f23cb4ba73614c43268ef954/victor-extensions/PUBLISHERS.md).
