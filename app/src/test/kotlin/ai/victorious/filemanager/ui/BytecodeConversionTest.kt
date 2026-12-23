@@ -48,4 +48,32 @@ class BytecodeConversionTest {
         check(runCatching { BytecodeConversion.convert(bad,tmp.root) }.isFailure)
         check(tmp.root.list()!!.size == 1)
     }
+
+    @Test fun combinesDistinctClasses() {
+        val first = BytecodeConversion.convert(fixture("Sample.class"), tmp.root)
+        val other = sample.toString(Charsets.ISO_8859_1).replace("Sample","Second").toByteArray(Charsets.ISO_8859_1)
+        val secondJar = tmp.newFile("second.jar")
+        ZipOutputStream(secondJar.outputStream()).use {
+            it.putNextEntry(ZipEntry("Second.class"))
+            it.write(other)
+        }
+        val second = BytecodeConversion.convert(secondJar, tmp.root)
+        val result = BytecodeConversion.convert(listOf(second,first),tmp.root)
+        check(result.name == "demo-converted-combined.jar")
+        ZipFile(result).use {
+            check(it.entries().asSequence().map { entry -> entry.name }.toList() == listOf("Sample.class","Second.class"))
+        }
+        check(runCatching { BytecodeConversion.convert(listOf(first,second),tmp.root) }.isFailure)
+    }
+
+    @Test fun failuresLeaveNoPartialArchive() {
+        val dex = BytecodeConversion.convert(fixture("Sample.class"),tmp.root)
+        val duplicate = dex.copyTo(File(tmp.root,"second.dex"))
+        val bad = tmp.newFile("z.dex").apply { writeText("invalid") }
+        val before = tmp.root.list()!!.toSet()
+        for (inputs in listOf(listOf(dex,duplicate),listOf(dex,bad),List(33) { dex },listOf(dex,File(tmp.root,"demo.jar")))) {
+            check(runCatching { BytecodeConversion.convert(inputs,tmp.root) }.isFailure)
+            check(tmp.root.list()!!.toSet() == before)
+        }
+    }
 }
