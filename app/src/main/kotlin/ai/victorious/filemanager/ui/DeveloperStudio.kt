@@ -129,7 +129,12 @@ internal fun MethodChart(source: String) {
     val scope = rememberCoroutineScope()
     var graph by remember(source) { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 12.dp)) {
-        TextButton(onClick = { graph = !graph }) { Text(if (graph) "Show list" else "Show graph") }
+        var guide by remember { mutableStateOf(false) }
+        if (guide) InstructionGuide("") { guide = false }
+        Row {
+            TextButton({ guide = true }) { Text("Instructions") }
+            TextButton(onClick = { graph = !graph }) { Text(if (graph) "Show list" else "Show graph") }
+        }
         if (graph) {
             FlowGraph(steps)
             return@Column
@@ -374,6 +379,9 @@ private fun FlowGraph(steps: List<FlowStep>) {
     val normal = MaterialTheme.colorScheme.outline
     val warning = MaterialTheme.colorScheme.error
     Row(Modifier.horizontalScroll(rememberScrollState())) {
+        var explain by remember { mutableStateOf(false) }
+        if (explain) InstructionGuide(steps[selected].code.takeWhile { !it.isWhitespace() }) { explain = false }
+        TextButton({ explain = true }) { Text("Explain") }
         TextButton({ zoom -= 20 }, enabled = zoom > 60) { Text("−") }
         TextButton({ zoom = 100 }) { Text("$zoom%") }
         TextButton({ zoom += 20 }, enabled = zoom < 160) { Text("+") }
