@@ -7,7 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.*
 
-/** Single-file conversion. Input classes are data only and never loaded. */
+/** Local bytecode conversion. Input classes are data only and never loaded. */
 internal object BytecodeConversion {
     private const val LIMIT = 8 * 1024 * 1024
     private const val MAX_CLASSES = 2048
@@ -45,17 +45,20 @@ internal object BytecodeConversion {
     }
 
     // dex-translator 2.4.33 emits big-endian length-prefixed UTF-8 names and class bytes.
-    private fun toJar(bytes: ByteArray, target: File) {
+    private fun appendDex(bytes: ByteArray, jar: ZipOutputStream, seen: MutableSet<String>, budget: Int): Int {
         val expected = dexCount(bytes)
+        require(expected + seen.size <= MAX_CLASSES) { "Combined class limit exceeded" }
         val buffer = BoundedBuffer()
         Dex2jar.from(bytes).doTranslate(buffer)
         val data = buffer.input()
-        ZipOutputStream(target.outputStream().buffered()).use { jar ->
+        require(buffer.size() <= budget) { "Translated classes exceed 16 MiB combined" }
+        data.use {
             repeat(expected) {
                 val length = data.readInt()
                 require(length in 1..1018)
                 val name = String(ByteArray(length).also { data.readFully(it) }, Charsets.UTF_8) + ".class"
                 checkName(name)
+                require(seen.add(name)) { "Duplicate class: $name" }
                 val size = data.readInt()
                 require(size in 10..data.available()) { "Incomplete class output" }
                 val code = ByteArray(size).also { data.readFully(it) }
@@ -66,6 +69,7 @@ internal object BytecodeConversion {
             }
             check(data.available() == 0) { "Unexpected class count" }
         }
+        return buffer.size()
     }
 
     private fun toDex(bytes: ByteArray, target: File, cache: File) {
@@ -123,19 +127,44 @@ internal object BytecodeConversion {
         }
     }
 
+    fun convert(source: File, cache: File): File = convert(listOf(source), cache)
+
+    private fun readInput(file: File, remaining: Int): ByteArray {
+        val size = file.length()
+        require(file.isFile && size in 1L..remaining.toLong()) { "Select local files totaling up to 8 MiB" }
+        val bytes = ByteArray(size.toInt())
+        DataInputStream(file.inputStream()).use { it.readFully(bytes); check(it.read() == -1) }
+        return bytes
+    }
+
     @Synchronized
-    fun convert(source: File, cache: File): File {
+    fun convert(files: List<File>, cache: File): File {
+        require(files.size in 1..32) { "Select up to 32 DEX files or one JAR" }
+        val inputs = files.sortedBy { it.name }
+        val source = inputs.first()
+        if (inputs.size > 1) require(inputs.all {
+            it.extension.equals("dex", true) && it.absoluteFile.parentFile == source.absoluteFile.parentFile
+        }) { "Select DEX files in one folder" }
         val dex = source.extension.equals("dex", true)
         require(dex || source.extension.equals("jar", true)) { "Select one DEX or JAR" }
         require(source.isFile && source.length() in 1L..LIMIT.toLong()) { "Select a local file up to 8 MiB" }
         val suffix = if (dex) ".jar" else ".dex"
-        val output = File(source.parentFile, source.nameWithoutExtension + "-converted" + suffix)
+        val output = File(source.parentFile, source.nameWithoutExtension + (if (inputs.size > 1) "-combined" else "-converted") + suffix)
         require(!output.exists()) { "Output already exists" }
         val temp = File.createTempFile("studio-", suffix, cache)
         try {
-            val bytes = ByteArray(source.length().also { require(it in 1L..LIMIT.toLong()) }.toInt())
-            DataInputStream(source.inputStream()).use { it.readFully(bytes); check(it.read() == -1) }
-            if (dex) toJar(bytes, temp) else toDex(bytes, temp, cache)
+            if (dex) {
+                val seen = mutableSetOf<String>()
+                var remaining = LIMIT
+                var budget = 2 * LIMIT
+                ZipOutputStream(temp.outputStream().buffered()).use { jar ->
+                    for (input in inputs) {
+                        val bytes = readInput(input, remaining)
+                        remaining -= bytes.size
+                        budget -= appendDex(bytes, jar, seen, budget)
+                    }
+                }
+            } else toDex(readInput(source, LIMIT), temp, cache)
             check(output.createNewFile()) { "Output already exists" }
             var complete = false
             try {
