@@ -6,15 +6,18 @@ Browse DEX → class → method → Flow. Tap a destination to navigate. Show gr
 
 ## DEX ↔ JAR (experimental)
 
-Select one local .dex or .jar in Files, then open Tools → DEX ↔ JAR. Output goes beside the input as NAME-converted.jar or NAME-converted.dex. Existing results are preserved. Only process trusted build artifacts. This runs in the app process.
+Select 1–32 local .dex files in one folder or one .jar in Files, then open Tools → DEX ↔ JAR. Output goes beside the input as NAME-converted.jar or NAME-converted.dex. Multiple DEX files are processed in filename order into FIRST-combined.jar. Duplicate classes abort the entire conversion. Existing results are preserved. Only process trusted build artifacts. This runs in the app process.
 
-One DEX (035, 037, 038, 039) or a Java 8 or older class archive, up to 2,048 classes and 8 MiB input (also 8 MiB expanded JAR). No multidex, desugaring, resources or signature preservation. Class counts are checked. Translation can change behavior. Validate the output before use.
+DEX inputs (035, 037, 038, 039) or a Java 8 or older class archive, up to 2,048 classes and 8 MiB input (also 8 MiB expanded JAR). Limits apply to the whole selection. No multidex output, desugaring, resources or signature preservation. Class counts are checked. Translation can change behavior. Validate the output before use.
 
 Uses [dex-translator 2.4.33](https://github.com/ThexXTURBOXx/dex2jar/tree/2.4.33) and its bundled dx. Review the binary record reader when upgrading. Do not add a second dx or ASM core jar.
+
+## Offline instruction guide
+
+In Flow, choose Instructions to search 224 standard non-payload instructions from smali-dexlib2 3.0.9. Search by mnemonic, format or description, for example “branch zero 21t”. In Show graph, tap a node and select Explain to start with its opcode. All clears the search. Examples are illustrative fragments for selected instructions. The catalog excludes optimized-only instructions. Refresh names and formats when updating dexlib2.
 
 ## Backlog
 
 - Add multidex, cancellation and modern Java desugaring. Complete license notices before release.
-- Add a searchable opcode guide.
 - Integrate cross-file navigation, tabs, translation, XML layout previews, build diagnostics and rollback with existing tools.
 - Extend offline assistance, compatibility checks and version comparisons. Keep VictorRoute, DroidCommand-AI and VictorLinux synchronization optional.
