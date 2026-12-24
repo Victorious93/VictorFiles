@@ -209,11 +209,11 @@ fun ToolsPane(state: UiState, onEvent: (UiEvent) -> Unit) {
         }
         item {
             ToolItem(Icons.Outlined.Build, if (converting) "Converting…" else "DEX ↔ JAR",
-                "One local DEX or Java 8 JAR · classes only · 8 MiB max · saves a copy") convert@{
+                "1–32 DEX files → one JAR or one Java 8 JAR → DEX · 8 MiB total") convert@{
                 if (converting) return@convert
-                val input = files.singleOrNull()
-                if (input == null || input.extension.lowercase() !in setOf("dex", "jar")) {
-                    onEvent(UiEvent.ShowMessage("Select one DEX or JAR in Files first"))
+                val input = files.toList()
+                if (input.isEmpty()) {
+                    onEvent(UiEvent.ShowMessage("Select DEX files or one JAR in Files first"))
                     return@convert
                 }
                 converting = true
