@@ -65,4 +65,13 @@ return-void
     val dense = flowEdges(listOf(FlowStep("switch", (1..20).associate { "Case $it" to 0 })))
     check(dense.size == 20 && dense.all { it.lane in 0..5 })
  }
+
+ @org.junit.Test fun instructionSearch() {
+    val all = SmaliGuide.entries
+    check(all.size == 224 && all.distinctBy { it.name }.size == 224)
+    check(all.single { it.name == "invoke-virtual" }.example!!.contains("length()I"))
+    check(all.single { it.name == "if-eqz" }.matches("branch ZERO 21t"))
+    check(all.single { it.name == "move-wide" }.matches("register pairs"))
+    check(all.none { it.matches("not-an-opcode") })
+ }
 }
