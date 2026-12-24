@@ -5,7 +5,8 @@
 set -uo pipefail
 PKG=ai.victorious.filemanager.debug
 OUT=build/emulator-smoke
-mkdir -p "$OUT"
+mkdir -p "$OUT" || exit 1
+rm -f "$OUT/emulator-apk.sha256" || exit 1
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 fail=0
 
@@ -22,10 +23,21 @@ fi
 echo "::endgroup::"
 
 echo "::group::monkey"
-adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+apk=app/build/outputs/apk/debug/app-debug.apk
+if ! sha256sum "$apk" > "$OUT/emulator-apk.sha256" || ! adb install -r -g "$apk"; then
+  echo "::error::Could not fingerprint or install the emulator APK"
+  kill "$LOGCAT_PID" 2>/dev/null || true
+  exit 1
+fi
 adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow
 adb shell mkdir -p /sdcard/FMMonkey && adb shell 'for i in 1 2 3; do echo monkey$i > /sdcard/FMMonkey/m$i.txt; done'
-adb shell am start -W -n "$PKG/ai.victorious.filemanager.MainActivity"
+if ! adb shell am start -W -S -n "$PKG/ai.victorious.filemanager.MainActivity" > "$OUT/launch.txt" 2>&1 ||
+   ! grep -Eq '^Status: ok[[:space:]]*$' "$OUT/launch.txt"; then
+  echo "::error::Cold launch failed"
+  cat "$OUT/launch.txt"
+  kill "$LOGCAT_PID" 2>/dev/null || true
+  exit 1
+fi
 # Fixed seed so a failure is reproducible: adb shell monkey -p $PKG -s 4242 ...
 # --ignore-timeouts: system ANRs on slow runners must not abort; app ANRs are checked in logcat below.
 adb shell monkey -p "$PKG" -s 4242 --throttle 75 --pct-syskeys 0 --pct-appswitch 5 \
@@ -36,7 +48,7 @@ echo "::endgroup::"
 
 sleep 2
 kill "$LOGCAT_PID" 2>/dev/null || true
-adb logcat -d -b crash > "$OUT/crash-buffer.txt" 2>&1 || true
+adb logcat -d -b crash > "$OUT/crash-buffer.txt" 2>&1 || fail=1
 
 CRASHES=$(grep -c "Process: $PKG" "$OUT/crash-buffer.txt" || true)
 ANRS=$(grep -c "ANR in $PKG" "$OUT/logcat.txt" || true)
@@ -74,4 +86,5 @@ fi
 if [ "$MONKEY_DONE" = "0" ]; then
   echo "::error::monkey did not finish"; tail -n 40 "$OUT/monkey.txt"; fail=1
 fi
+sha256sum -c "$OUT/emulator-apk.sha256" || fail=1
 exit $fail
