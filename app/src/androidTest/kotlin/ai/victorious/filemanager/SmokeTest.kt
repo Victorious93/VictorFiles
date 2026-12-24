@@ -197,7 +197,7 @@ class SmokeTest {
         val file = File(root, "archive.vext").apply { writeText(original) }
         Smoke.event(rule, UiEvent.OpenFile(file.absolutePath))
         Smoke.waitText(rule, "Validated 1 package(s) in dependency order")
-        Smoke.waitText(rule, "Read-only preview • Publisher unverified")
+        Smoke.waitText(rule, "Read-only preview • Check publisher below")
         rule.onNodeWithText("Close review").performClick()
         Smoke.waitFor(rule, "viewer closed") { Smoke.vm(rule).ui.value.viewer == null }
         assertEquals(original, file.readText())
