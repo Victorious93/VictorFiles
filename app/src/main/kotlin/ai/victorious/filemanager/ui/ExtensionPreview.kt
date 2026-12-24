@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.google.gson.stream.JsonReader
 import com.victorious.extensions.Content
 import com.victorious.extensions.Manifest
+import com.victorious.extensions.publisherControls
 import com.victorious.extensions.PackageSource
 import com.victorious.extensions.VictorExtensions
 import java.io.File
@@ -123,12 +124,13 @@ internal fun ExtensionPreview(path: String, uri: Uri?, close: () -> Unit) {
             failure = "Unable to review this selection. Check the file format and access."
         }
     }
+    val publisher = publisherControls(result.orEmpty())
     LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
         item {
             TextButton(onClick = close) { Text("Close review") }
             Text("VictorExtensions", style = MaterialTheme.typography.headlineSmall)
-            Text("Read-only preview • Publisher unverified")
+            Text("Read-only preview • Check publisher below")
             Text("No permissions granted. Nothing runs or installs.")
         }
         item {
@@ -141,6 +143,7 @@ internal fun ExtensionPreview(path: String, uri: Uri?, close: () -> Unit) {
             if (extras.isNotEmpty()) TextButton(onClick = { extras = emptyList(); notice = "" }) { Text("Clear dependencies") }
             if (notice.isNotBlank()) Text(notice)
         }
+        if (!result.isNullOrEmpty()) item { publisher() }
         items(result.orEmpty(), key = { it.id }) { info ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
