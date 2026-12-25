@@ -446,3 +446,12 @@ chips, no white dialogs. English only. Connection-blocked and transfer-failed
 states stay red warnings, in line with the existing My PC hard stop. The
 identity-changed screen in §7 is the same: dark background, red warning,
 both fingerprints readable, no white dialog.
+
+## Victorious Continuity
+
+Planned under the [shared fleet roadmap](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md#victorious-continuity). Phase numbers follow the fleet plan.
+
+- [ ] **Phase 2.** Extend My PC with explicit drag-and-drop offers to VictorLinux. Use the Android share flow for direct phone peers. Show filename, size, recipient, destination, conflict choices and cancellation before writing. Preserve SFTP host-key checks. Use short-lived access for selected clipboard images.
+- [ ] **Phase 3.** Transfer one approved document with its revision. Detect edits on return and offer a separate copy on conflict. Keep local paths and broad storage grants on the source device.
+
+Verify interrupted transfers never publish partial files, retry creates one copy, revocation stops access and a newer local edit survives. Existing design approval gates apply.
