@@ -24,7 +24,7 @@ data class ThemePrefs(
     /** Show two file panes at once. Off by default: one list on screen, Copy/Move use Paste. */
     val dualPane: Boolean = false,
     /** Colour theme. [Accent] only applies to [Palette.CLASSIC]; dynamic color overrides every palette. */
-    val palette: Palette = Palette.FLEET_NEON,
+    val palette: Palette = Palette.VICTORIOUS,
     /** File icon and navigation icon family. */
     val iconStyle: IconStyle = IconStyle.OUTLINED,
     /** Show folders as a grid of tiles instead of a list. */
@@ -42,7 +42,7 @@ fun ThemePrefs.effectiveDualPane(expandedWindow: Boolean): Boolean = dualPane ||
 
 /** Persists [ThemePrefs] (appearance and layout) in plain SharedPreferences (nothing secret) and exposes them as a flow. */
 class ThemeSettings(context: Context) {
-    private val prefs = context.getSharedPreferences("fm_theme", Context.MODE_PRIVATE).also(::migrateToDarkDefault)
+    private val prefs = context.getSharedPreferences("fm_theme", Context.MODE_PRIVATE).also(::migrateToDarkDefault).also(::migrateToBlueDefault)
     private val _state = MutableStateFlow(read())
     val state: StateFlow<ThemePrefs> = _state
 
@@ -56,7 +56,7 @@ class ThemeSettings(context: Context) {
         dynamicColor = prefs.getBoolean("dynamic", false),
         accent = enumOr(prefs.getString("accent", null), Accent.BLUE),
         dualPane = prefs.getBoolean("dual_pane", false),
-        palette = enumOr(prefs.getString("palette", null), Palette.FLEET_NEON),
+        palette = enumOr(prefs.getString("palette", null), Palette.VICTORIOUS),
         iconStyle = enumOr(prefs.getString("icon_style", null), IconStyle.OUTLINED),
         gridView = prefs.getBoolean("grid_view", false),
         autoDualOnWide = prefs.getBoolean("auto_dual_wide", true),
@@ -110,4 +110,29 @@ internal fun darkDefaultMigration(mode: String?, palette: String?): Pair<String,
     val oldDefaultMode = mode == null || mode == ThemeMode.SYSTEM.name
     val oldDefaultPalette = palette == null || palette == Palette.CLASSIC.name
     return if (oldDefaultMode && oldDefaultPalette) ThemeMode.DARK.name to Palette.FLEET_NEON.name else null
+}
+
+/**
+ * One-time move to the blue-and-black default (Dec 2026). Earlier builds showed Classic (whose unset container
+ * roles fell back to Material's purple) or Fleet neon. Anyone still on one of those, or on nothing at all, moves
+ * to Victorious blue once; any other named theme is the user's own pick and stays. Classic and Fleet neon remain
+ * in Settings → Appearance, and this never runs again, so picking one of them afterwards sticks.
+ */
+internal fun migrateToBlueDefault(prefs: android.content.SharedPreferences) {
+    if (prefs.getBoolean(BLUE_DEFAULT_KEY, false)) return
+    val edit = prefs.edit().putBoolean(BLUE_DEFAULT_KEY, true)
+    blueDefaultMigration(prefs.getString("mode", null), prefs.getString("palette", null))
+        ?.let { (mode, palette) -> edit.putString("mode", mode).putString("palette", palette) }
+    edit.apply()
+}
+
+internal const val BLUE_DEFAULT_KEY = "blue_default_v1"
+
+/** Pure rule behind [migrateToBlueDefault]: new (mode, palette) names, or null to leave the user's choice alone. */
+internal fun blueDefaultMigration(mode: String?, palette: String?): Pair<String, String>? {
+    val oldDefaultPalette = palette == null || palette == Palette.CLASSIC.name || palette == Palette.FLEET_NEON.name
+    if (!oldDefaultPalette) return null
+    // An explicit Light, Dark or AMOLED stays; "follow the system" (or nothing saved) becomes Dark.
+    val nextMode = if (mode == null || mode == ThemeMode.SYSTEM.name) ThemeMode.DARK.name else mode
+    return nextMode to Palette.VICTORIOUS.name
 }
