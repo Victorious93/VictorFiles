@@ -72,7 +72,7 @@ internal object BytecodeConversion {
         return buffer.size()
     }
 
-    private fun toDex(bytes: ByteArray, target: File, cache: File) {
+    private fun toDex(bytes: ByteArray, target: File, cache: File, splitLimit: Int?) {
         val clean = File.createTempFile("studio-", ".jar", cache)
         try {
             var count = 0
@@ -114,6 +114,39 @@ internal object BytecodeConversion {
                 }
             }
             require(count > 0) { "No JVM classes found" }
+            if (splitLimit != null) {
+                val dir = java.nio.file.Files.createTempDirectory(cache.toPath(), "studio-dex-").toFile()
+                try {
+                    val split = Main.Arguments().apply {
+                        fileNames = arrayOf(clean.absolutePath)
+                        outName = dir.absolutePath
+                        minSdkVersion = 26
+                        optimize = false
+                        multiDex = true
+                        maxNumberOfIdxPerDex = splitLimit
+                    }
+                    check(Main.run(split) == 0) { "Multidex compilation failed" }
+                    val parts = requireNotNull(dir.listFiles()).size
+                    check(parts in 1..32) { "Expected 1–32 DEX files" }
+                    var remaining = 2 * LIMIT
+                    var total = 0
+                    ZipOutputStream(target.outputStream().buffered()).use { zip ->
+                        for (i in 1..parts) {
+                            val name = if (i == 1) "classes.dex" else "classes$i.dex"
+                            val data = readInput(File(dir, name), remaining)
+                            remaining -= data.size
+                            total += dexCount(data)
+                            zip.putNextEntry(ZipEntry(name))
+                            zip.write(data)
+                            zip.closeEntry()
+                        }
+                    }
+                    check(total == count) { "Class count changed during multidex export" }
+                } finally {
+                    dir.deleteRecursively()
+                }
+                return
+            }
             val args = Main.Arguments().apply {
                 fileNames = arrayOf(clean.absolutePath)
                 outName = target.absolutePath
@@ -138,7 +171,8 @@ internal object BytecodeConversion {
     }
 
     @Synchronized
-    fun convert(files: List<File>, cache: File): File {
+    fun convert(files: List<File>, cache: File, splitLimit: Int? = null): File {
+        if (splitLimit != null) require(splitLimit in 8..65536 && files.singleOrNull()?.extension.equals("jar", true)) { "Select one Java 8 JAR" }
         require(files.size in 1..32) { "Select up to 32 DEX files or one JAR" }
         val inputs = files.sortedBy { it.name }
         val source = inputs.first()
@@ -148,7 +182,7 @@ internal object BytecodeConversion {
         val dex = source.extension.equals("dex", true)
         require(dex || source.extension.equals("jar", true)) { "Select one DEX or JAR" }
         require(source.isFile && source.length() in 1L..LIMIT.toLong()) { "Select a local file up to 8 MiB" }
-        val suffix = if (dex) ".jar" else ".dex"
+        val suffix = if (dex) ".jar" else if (splitLimit != null) "-multidex.zip" else ".dex"
         val output = File(source.parentFile, source.nameWithoutExtension + (if (inputs.size > 1) "-combined" else "-converted") + suffix)
         require(!output.exists()) { "Output already exists" }
         val temp = File.createTempFile("studio-", suffix, cache)
@@ -164,7 +198,7 @@ internal object BytecodeConversion {
                         budget -= appendDex(bytes, jar, seen, budget)
                     }
                 }
-            } else toDex(readInput(source, LIMIT), temp, cache)
+            } else toDex(readInput(source, LIMIT), temp, cache, splitLimit)
             check(output.createNewFile()) { "Output already exists" }
             var complete = false
             try {

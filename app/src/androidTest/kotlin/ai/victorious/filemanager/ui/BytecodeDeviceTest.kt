@@ -32,4 +32,36 @@ class BytecodeDeviceTest {
         check(before.contentEquals(dex.readBytes()))
     }
 
+    @Test fun multidexSplitAndRecombine() {
+        val jar = tmp.newFile("many.jar")
+        ZipOutputStream(jar.outputStream()).use { zip ->
+            repeat(24) { index ->
+                val name = "Item" + index.toString().padStart(2, '0')
+                zip.putNextEntry(ZipEntry("$name.class"))
+                zip.write(sample.toString(Charsets.ISO_8859_1).replace("Sample",name).toByteArray(Charsets.ISO_8859_1))
+                zip.closeEntry()
+            }
+        }
+        val result = BytecodeConversion.convert(listOf(jar),tmp.root,12)
+        val parts = ZipFile(result).use { zip ->
+            check(zip.size() > 1)
+            zip.entries().asSequence().mapIndexed { i, entry ->
+                check(entry.name == if (i == 0) "classes.dex" else "classes${i+1}.dex")
+                tmp.newFile(entry.name).apply { writeBytes(zip.getInputStream(entry).use { it.readBytes() }) }
+            }.toList()
+        }
+        val combined = BytecodeConversion.convert(parts,tmp.root)
+        ZipFile(combined).use { zip ->
+            val expected = (0..23).map { "Item" + it.toString().padStart(2, '0') + ".class" }.toSet()
+            check(zip.entries().asSequence().map { it.name }.toSet() == expected)
+        }
+        check(tmp.root.listFiles()!!.none { it.isDirectory })
+    }
+
+    @Test fun smallJarProducesOnePart() {
+        val jar = fixture("Sample.class")
+        val result = BytecodeConversion.convert(listOf(jar),tmp.root,60000)
+        ZipFile(result).use { check(it.size() == 1 && it.getEntry("classes.dex") != null) }
+        check(runCatching { BytecodeConversion.convert(listOf(jar),tmp.root,60000) }.isFailure)
+    }
 }

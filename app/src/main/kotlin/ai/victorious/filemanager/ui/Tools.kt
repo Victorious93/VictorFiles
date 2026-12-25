@@ -207,9 +207,10 @@ fun ToolsPane(state: UiState, onEvent: (UiEvent) -> Unit) {
                 onEvent(UiEvent.OpenTool(ToolRequest.SecureFolder(files.map { it.absolutePath }, dir)))
             }
         }
-        item {
-            ToolItem(Icons.Outlined.Build, if (converting) "Converting…" else "DEX ↔ JAR",
-                "1–32 DEX files → one JAR or one Java 8 JAR → DEX · 8 MiB total") convert@{
+        items(2) { mode ->
+            val multidex = mode == 1
+            ToolItem(Icons.Outlined.Build, if (converting) "Converting…" else if (multidex) "JAR → multidex ZIP" else "DEX ↔ JAR",
+                if (multidex) "One Java 8 JAR · numbered DEX files · splits as needed" else "1–32 DEX files → one JAR or one Java 8 JAR → DEX · 8 MiB total") convert@{
                 if (converting) return@convert
                 val input = files.toList()
                 if (input.isEmpty()) {
@@ -220,7 +221,7 @@ fun ToolsPane(state: UiState, onEvent: (UiEvent) -> Unit) {
                 scope.launch {
                     try {
                         val output = withContext(Dispatchers.IO) {
-                            BytecodeConversion.convert(input, context.cacheDir)
+                            BytecodeConversion.convert(input, context.cacheDir, if (multidex) 60000 else null)
                         }
                         onEvent(UiEvent.ShowMessage("Saved ${output.name}"))
                     } catch (e: kotlinx.coroutines.CancellationException) {
