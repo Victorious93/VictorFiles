@@ -64,4 +64,15 @@ class BytecodeDeviceTest {
         ZipFile(result).use { check(it.size() == 1 && it.getEntry("classes.dex") != null) }
         check(runCatching { BytecodeConversion.convert(listOf(jar),tmp.root,60000) }.isFailure)
     }
+
+    // javac --release 17 -g:none, static int twice(int a) { return a * 2; }
+    @Test fun compatibleJava17() {
+        val bytes = Base64.getDecoder().decode("yv66vgAAAD0ADAoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQAEQ2FsYwEABENvZGUBAAV0d2ljZQEABChJKUkAIQAHAAIAAAAAAAIAAQAFAAYAAQAJAAAAEQABAAEAAAAFKrcAAbEAAAAAAAkACgALAAEACQAAABAAAgABAAAABBoFaKwAAAAAAAA=")
+        val input = fixture("Calc.class", bytes)
+        val original = input.readBytes()
+        val dex = BytecodeConversion.convert(input, tmp.root)
+        ZipFile(BytecodeConversion.convert(dex, tmp.root)).use { check(it.getEntry("Calc.class") != null) }
+        ZipFile(BytecodeConversion.convert(listOf(input), tmp.root, 60000)).use { check(it.getEntry("classes.dex") != null) }
+        check(original.contentEquals(input.readBytes()))
+    }
 }
