@@ -106,6 +106,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.text.DateFormat
 import java.util.Date
 import java.io.File
@@ -348,7 +349,7 @@ fun FileManagerApp(
                                 selected = state.destination == item.dest,
                                 onClick = { onEvent(UiEvent.Navigate(item.dest)) },
                                 icon = { Icon(item.icon, contentDescription = null) },
-                                label = { Text(item.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                                label = { NavLabel(item.label) },
                             )
                         }
                     }
@@ -1429,6 +1430,26 @@ private fun formatSize(bytes: Long): String {
 }
 
 /** [compact]: shown in the phone bottom bar too; the rail on wider windows shows every destination. */
+/**
+ * A bottom-bar label that always stays on one line and whole: seven items share a phone's width, so with a
+ * large font size "Settings" used to wrap or clip. It shrinks a step at a time (down to 8sp) until it fits.
+ */
+@Composable
+private fun NavLabel(text: String) {
+    val style = MaterialTheme.typography.labelSmall
+    androidx.compose.foundation.text.BasicText(
+        text,
+        style = style.copy(color = androidx.compose.material3.LocalContentColor.current, letterSpacing = 0.sp),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+            minFontSize = 8.sp,
+            maxFontSize = style.fontSize,
+            stepSize = 0.5.sp,
+        ),
+    )
+}
+
 private class NavItem(
     val dest: Dest,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,

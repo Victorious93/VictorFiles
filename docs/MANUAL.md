@@ -468,12 +468,14 @@ or once on the selection. Scripts run without root.
 
 ### 3.19 Appearance
 
-**Settings → Appearance**: System / Light / Dark / AMOLED (the mode), plus a **Theme**: Fleet neon,
-Classic, Cyber, Terminal, Ocean, Ember, Rose, Graphite and more. The app starts in **Dark + Fleet neon**
-(near-black #0B0F1A with cyan and magenta), so no screen is white unless you choose **Light** yourself.
-If you never changed the look before, updating moves you to Dark + Fleet neon once; a theme you picked
-on purpose is kept. The video player, media library, Wi-Fi transfer, network and tool screens always
-use the dark fleet colours. Every theme has its own light and dark look, so the
+**Settings → Appearance**: System / Light / Dark / AMOLED (the mode), plus a **Theme**: Victorious blue,
+Classic, Cyber, Terminal, Ocean, Ember, Rose, Graphite, Fleet neon and more. The app starts in
+**Dark + Victorious blue** (navy-black #050A14 with the logo's cyan-blue #2EC5F5 and blue #3B82F6), so no
+screen is white unless you choose **Light** yourself. Updating moves anyone still on Classic or Fleet neon
+(the earlier defaults) to Victorious blue once; any other theme you picked is kept, and you can pick
+Classic or Fleet neon again afterwards. The video player, media library, Wi-Fi transfer, network and tool
+screens are always dark: they use your theme when it is dark, else dark Victorious blue. Every theme has
+its own light and dark look, so the
 mode and the theme are chosen separately. **Accent** colours recolour the Classic theme only; the
 others bring their own colours. **Dynamic colour** (Android 12+) takes colours from your wallpaper
 and overrides the theme while it is on.

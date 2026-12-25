@@ -31,6 +31,9 @@ CI (`.github/workflows/ci.yml`) runs those plus an API 34 emulator smoke test ([
 
 ## Where it stands
 
+- Default look (Dec 2026): Dark + **Victorious blue** (`Palette.VICTORIOUS`, blue on navy-black from the launcher icon). A one-time `blue_default_v1` migration moves Classic and Fleet neon users to it. Classic's dark and light schemes now set every container role, so Material's baseline purple no longer leaks into folder badges and chips.
+- The newest published pre-release is v0.1.2 (2026-10-31). It predates the Files chrome redesign (#68) and the scrollable App Manager tabs, so a phone on v0.1.2 still shows the old bottom gap and wrapped tab labels; the CI `app-debug` artifact on `main` has the fixes.
+
 - Version `0.1.1`. Pre-releases are debug-signed and not device-tested.
 - The last `main` run (2026-12-12, `bf5bc13`) failed only in **Android lint**, because Maven Central answered 429 (too many requests) while Gradle fetched lint's dependencies. The same commit passed on its PR branch. It is not a code failure; the next run should pass.
 
