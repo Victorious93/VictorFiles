@@ -33,6 +33,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,10 +86,21 @@ fun AppManagerProPane(onEvent: (UiEvent) -> Unit) {
     val service = remember { AppManagerService(app, app.privilege) }
     var tab by remember { mutableIntStateOf(0) }
     val titles = listOf("Apps", "Trackers", "Logcat", "Usage", "Running", "Profiles", "Backup", "Debloat")
-    Column(Modifier.fillMaxSize().padding(8.dp)) {
-        Text("App Manager Pro", style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text("App Manager Pro", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 4.dp))
         PrivilegeBanner(service, app, onEvent)
-        androidx.compose.material3.ScrollableTabRow(tab, edgePadding = 4.dp) { titles.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
+        // Scrollable, one line per label: eight tabs never fit a phone's width, and fixed tabs wrapped letter by letter.
+        androidx.compose.material3.ScrollableTabRow(
+            tab,
+            edgePadding = 0.dp,
+            containerColor = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.padding(top = 8.dp),
+        ) {
+            titles.forEachIndexed { i, t ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1, softWrap = false) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         when (tab) {
             0 -> AppsTab(service, onEvent)
             1 -> TrackersTab(service, onEvent)
@@ -120,10 +133,10 @@ private fun PrivilegeBanner(service: AppManagerService, app: FileManagerApplicat
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(b.title, color = color, style = MaterialTheme.typography.labelLarge)
-            Text(b.detail, style = MaterialTheme.typography.bodySmall)
+            Text(b.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         b.action?.let { label ->
-            TextButton(onClick = {
+            TextButton(modifier = Modifier.padding(start = 4.dp), onClick = {
                 if (label == "Grant Shizuku") app.privilege.requestShizukuPermission()
                 else onEvent(UiEvent.Navigate(Dest.SETTINGS))
             }) { Text(label) }
@@ -136,7 +149,7 @@ private fun PrivilegeBanner(service: AppManagerService, app: FileManagerApplicat
 private fun GatedButton(label: String, need: PrivilegeStatus.Need, service: AppManagerService, onEvent: (UiEvent) -> Unit, onClick: () -> Unit) {
     val reason = remember(need) { service.blockReason(need) }
     TextButton(onClick = { if (reason != null) onEvent(UiEvent.ShowMessage("$label: $reason")) else onClick() }) {
-        Text(if (reason != null) "$label 🔒" else label)
+        Text(if (reason != null) "$label 🔒" else label, maxLines = 1, softWrap = false)
     }
 }
 

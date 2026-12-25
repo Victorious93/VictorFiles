@@ -44,8 +44,13 @@ enum class Palette(val label: String, internal val seeds: Seeds?) {
     LAVENDER("Lavender", Seeds(0xFFC4B5FD, 0xFF93C5FD, 0xFF100D18, 0xFF6246C8, 0xFF2F5FB0, 0xFFF6F3FD)),
     /** Coral and gold, a sunset. */
     SUNSET("Sunset", Seeds(0xFFFF8A65, 0xFFFFD166, 0xFF160A0B, 0xFFB4401C, 0xFF8A5D00, 0xFFFDF4F0)),
-    /** Victorious's fleet look and the default: cyan #00E5FF and magenta #FF2BD6 on #0B0F1A. */
-    FLEET_NEON("Fleet neon", Seeds(0xFF00E5FF, 0xFFFF2BD6, 0xFF0B0F1A, 0xFF00687A, 0xFFA3127F, 0xFFF0F7FA));
+    /** Victorious's fleet look: cyan #00E5FF and magenta #FF2BD6 on #0B0F1A. The default before Victorious blue. */
+    FLEET_NEON("Fleet neon", Seeds(0xFF00E5FF, 0xFFFF2BD6, 0xFF0B0F1A, 0xFF00687A, 0xFFA3127F, 0xFFF0F7FA)),
+    /**
+     * The default: blue on black, taken from the launcher icon (electric cyan-blue glow #2EC5F5 and a deeper
+     * blue #3B82F6 on a navy-black #050A14). No second hue, so the app reads as one colour like the logo.
+     */
+    VICTORIOUS("Victorious blue", Seeds(0xFF2EC5F5, 0xFF3B82F6, 0xFF050A14, 0xFF0369A1, 0xFF1D4ED8, 0xFFF1F6FB));
 
     /** Colour of this theme's chip in Settings. */
     val swatch: Color get() = Color(seeds?.darkPrimary ?: Accent.BLUE.dark)
