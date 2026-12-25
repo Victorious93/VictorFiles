@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -37,6 +38,23 @@ internal val DarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFB7C4D0),
     error = Color(0xFFFFB4AB),
     outline = Color(0xFF3D4A57),
+    // Every container role is set: left out, Material fills them with its baseline purple (folder badges,
+    // selected nav pill and chips all showed purple on Classic).
+    primaryContainer = Color(0xFF0E3557),
+    onPrimaryContainer = Color(0xFFD3E6FF),
+    secondaryContainer = Color(0xFF123D38),
+    onSecondaryContainer = Color(0xFFC6F2EA),
+    tertiary = Teal,
+    onTertiary = Color(0xFF00332C),
+    tertiaryContainer = Color(0xFF123D38),
+    onTertiaryContainer = Color(0xFFC6F2EA),
+    inversePrimary = Color(0xFF3D7DFF),
+    outlineVariant = Color(0xFF26313B),
+    surfaceContainerLowest = Color(0xFF0A0E12),
+    surfaceContainerLow = Color(0xFF131920),
+    surfaceContainer = Color(0xFF182028),
+    surfaceContainerHigh = Color(0xFF1E262E),
+    surfaceContainerHighest = Color(0xFF252E37),
 )
 
 internal val LightColors = lightColorScheme(
@@ -52,6 +70,21 @@ internal val LightColors = lightColorScheme(
     onSurfaceVariant = Color(0xFF3E4C59),
     error = Color(0xFFBA1A1A),
     outline = Color(0xFFC5D0DA),
+    primaryContainer = Color(0xFFD8E6FF),
+    onPrimaryContainer = Color(0xFF0B2C5E),
+    secondaryContainer = Color(0xFFCDEDE8),
+    onSecondaryContainer = Color(0xFF0B3B35),
+    tertiary = Color(0xFF0F766E),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFCDEDE8),
+    onTertiaryContainer = Color(0xFF0B3B35),
+    inversePrimary = Color(0xFF7AB8FF),
+    outlineVariant = Color(0xFFDDE5ED),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8FAFD),
+    surfaceContainer = Color(0xFFF1F5F9),
+    surfaceContainerHigh = Color(0xFFEBF0F5),
+    surfaceContainerHighest = Color(0xFFE5EBF1),
 )
 
 /** Fleet dark palette: Victorious's house style. Background #0B0F1A, cyan accent, magenta secondary. */
@@ -93,10 +126,15 @@ internal val FleetDarkColors = darkColorScheme(
     outlineVariant = Color(0xFF242E45),
 )
 
-/** Draws [content] in the fleet dark scheme on a full-size #0B0F1A surface, whatever the app theme is. */
+/**
+ * Draws [content] on a full-size dark surface, whatever the app theme is: the app's own scheme when it is
+ * already dark (so these screens match the rest of the app), else the dark Victorious blue scheme.
+ */
 @Composable
 fun FleetDarkScreen(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = FleetDarkColors, shapes = AppShapes) {
+    val current = MaterialTheme.colorScheme
+    val scheme = if (current.background.luminance() < 0.5f) current else paletteScheme(Palette.VICTORIOUS, dark = true)
+    MaterialTheme(colorScheme = scheme, shapes = AppShapes) {
         androidx.compose.material3.Surface(
             modifier = androidx.compose.ui.Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
