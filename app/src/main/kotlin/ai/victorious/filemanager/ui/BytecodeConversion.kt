@@ -2,6 +2,10 @@ package ai.victorious.filemanager.ui
 
 import com.android.dx.command.dexer.Main
 import com.googlecode.d2j.dex.Dex2jar
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.Opcodes
+import org.objectweb.asm.tree.ClassNode
 import java.io.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -72,7 +76,33 @@ internal object BytecodeConversion {
         return buffer.size()
     }
 
-    private fun toDex(bytes: ByteArray, target: File, cache: File) {
+    // dx accepts class versions through Java 8. Re-emit only the compatible subset.
+    private fun compatibleClass(name: String, bytes: ByteArray): ByteArray {
+        val header = ByteBuffer.wrap(bytes)
+        require(bytes.size >= 10 && header.int == 0xcafebabe.toInt()) { "Invalid class: $name" }
+        val major = header.getShort(6).toInt()
+        require(major in 45..61) { "Unsupported class version $major in $name" }
+        if (major <= 52) return bytes
+        require(header.getShort(4).toInt() == 0) { "Preview class unsupported: $name" }
+        val node = ClassNode()
+        ClassReader(bytes).accept(node, 0)
+        require(node.name + ".class" == name) { "Mismatched class name: $name" }
+        try {
+            node.check(Opcodes.ASM5)
+        } catch (e: org.objectweb.asm.tree.UnsupportedClassVersionException) {
+            throw IllegalArgumentException("Modern class features in $name require desugaring", e)
+        }
+        require(node.access and (Opcodes.ACC_INTERFACE or Opcodes.ACC_MODULE or Opcodes.ACC_RECORD) == 0 &&
+            node.methods.none { method -> method.instructions.any { it.opcode == Opcodes.INVOKEDYNAMIC } }) {
+            "Unsupported interface, record, module or dynamic call in $name. Rebuild with --release 8."
+        }
+        node.version = Opcodes.V1_8
+        val writer = ClassWriter(0)
+        node.accept(writer)
+        return writer.toByteArray()
+    }
+
+    private fun toDex(bytes: ByteArray, target: File, cache: File, splitLimit: Int?) {
         val clean = File.createTempFile("studio-", ".jar", cache)
         try {
             var count = 0
@@ -92,28 +122,57 @@ internal object BytecodeConversion {
                         if (isClass) {
                             checkName(name)
                             require(++count <= MAX_CLASSES) { "Too many classes" }
-                            val header = ByteArray(8)
-                            DataInputStream(zip).readFully(header)
-                            remaining -= header.size
-                            val view = ByteBuffer.wrap(header)
-                            require(view.int == 0xcafebabe.toInt() && view.getShort(6).toInt() in 45..52) {
-                                "Use Java 8 or earlier class files"
-                            }
                             jar.putNextEntry(ZipEntry(name))
-                            jar.write(header)
                         }
+                        val code = if (isClass) ByteArrayOutputStream() else null
                         while (true) {
                             val n = zip.read(block)
                             if (n == -1) break
                             remaining -= n
                             require(remaining >= 0) { "Expanded JAR exceeds 8 MiB" }
-                            if (isClass) jar.write(block, 0, n)
+                            code?.write(block, 0, n)
                         }
-                        if (isClass) jar.closeEntry()
+                        if (code != null) {
+                            jar.write(compatibleClass(name, code.toByteArray()))
+                            jar.closeEntry()
+                        }
                     }
                 }
             }
             require(count > 0) { "No JVM classes found" }
+            if (splitLimit != null) {
+                val dir = java.nio.file.Files.createTempDirectory(cache.toPath(), "studio-dex-").toFile()
+                try {
+                    val split = Main.Arguments().apply {
+                        fileNames = arrayOf(clean.absolutePath)
+                        outName = dir.absolutePath
+                        minSdkVersion = 26
+                        optimize = false
+                        multiDex = true
+                        maxNumberOfIdxPerDex = splitLimit
+                    }
+                    check(Main.run(split) == 0) { "Multidex compilation failed" }
+                    val parts = requireNotNull(dir.listFiles()).size
+                    check(parts in 1..32) { "Expected 1–32 DEX files" }
+                    var remaining = 2 * LIMIT
+                    var total = 0
+                    ZipOutputStream(target.outputStream().buffered()).use { zip ->
+                        for (i in 1..parts) {
+                            val name = if (i == 1) "classes.dex" else "classes$i.dex"
+                            val data = readInput(File(dir, name), remaining)
+                            remaining -= data.size
+                            total += dexCount(data)
+                            zip.putNextEntry(ZipEntry(name))
+                            zip.write(data)
+                            zip.closeEntry()
+                        }
+                    }
+                    check(total == count) { "Class count changed during multidex export" }
+                } finally {
+                    dir.deleteRecursively()
+                }
+                return
+            }
             val args = Main.Arguments().apply {
                 fileNames = arrayOf(clean.absolutePath)
                 outName = target.absolutePath
@@ -138,7 +197,8 @@ internal object BytecodeConversion {
     }
 
     @Synchronized
-    fun convert(files: List<File>, cache: File): File {
+    fun convert(files: List<File>, cache: File, splitLimit: Int? = null): File {
+        if (splitLimit != null) require(splitLimit in 8..65536 && files.singleOrNull()?.extension.equals("jar", true)) { "Select one JAR" }
         require(files.size in 1..32) { "Select up to 32 DEX files or one JAR" }
         val inputs = files.sortedBy { it.name }
         val source = inputs.first()
@@ -148,7 +208,7 @@ internal object BytecodeConversion {
         val dex = source.extension.equals("dex", true)
         require(dex || source.extension.equals("jar", true)) { "Select one DEX or JAR" }
         require(source.isFile && source.length() in 1L..LIMIT.toLong()) { "Select a local file up to 8 MiB" }
-        val suffix = if (dex) ".jar" else ".dex"
+        val suffix = if (dex) ".jar" else if (splitLimit != null) "-multidex.zip" else ".dex"
         val output = File(source.parentFile, source.nameWithoutExtension + (if (inputs.size > 1) "-combined" else "-converted") + suffix)
         require(!output.exists()) { "Output already exists" }
         val temp = File.createTempFile("studio-", suffix, cache)
@@ -164,7 +224,7 @@ internal object BytecodeConversion {
                         budget -= appendDex(bytes, jar, seen, budget)
                     }
                 }
-            } else toDex(readInput(source, LIMIT), temp, cache)
+            } else toDex(readInput(source, LIMIT), temp, cache, splitLimit)
             check(output.createNewFile()) { "Output already exists" }
             var complete = false
             try {
