@@ -117,6 +117,10 @@ Start with the **[User Manual](docs/MANUAL.md)**, which describes only features 
 | Project | [Testing](docs/TESTING.md) · [Signing](docs/SIGNING.md) · [Releasing](docs/RELEASING.md) |
 | Plans (not in the app yet) | [VictorLinux integration (design only)](docs/design/VICTORLINUX_INTEGRATION.md) · [Connect a VictorLinux PC (draft)](docs/VICTORLINUX.md) |
 
+## Development plans
+
+[Document intelligence roadmap](ROADMAP.md) covers scoped indexing, citations and revocation tests.
+
 ## Victorious fleet
 
 VictorFiles is part of the Victorious app fleet, and it can optionally act as an **EXTERNAL_NODE** for DroidCommand AI over a local Messenger bridge. It is not a bound companion: there is no shared signing key, no special bind permission, and no dependency guard. **Allow external control** (*Settings → Fleet*) is off by default, and only DroidCommand AI's packages are accepted as callers. See [Fleet bridge](docs/FLEET_BRIDGE.md) and section 5 of the [manual](docs/MANUAL.md).
