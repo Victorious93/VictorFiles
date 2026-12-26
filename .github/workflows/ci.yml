@@ -24,6 +24,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # notes-core comes from the pinned VictorNotes submodule (public repo, no extra token).
+          submodules: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -156,6 +159,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # notes-core comes from the pinned VictorNotes submodule (public repo, no extra token).
+          submodules: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -219,6 +225,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # notes-core comes from the pinned VictorNotes submodule (public repo, no extra token).
+          submodules: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -259,6 +268,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # notes-core comes from the pinned VictorNotes submodule (public repo, no extra token).
+          submodules: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6

@@ -15,6 +15,9 @@ kotlin {
 }
 
 dependencies {
+    // Notes engine from the pinned VictorNotes submodule (third_party/VictorNotes/notes-core).
+    // api: :app keeps using ai.victorious.filemanager.core.notes.* unchanged.
+    api(project(":notes-core"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.commons.compress)
