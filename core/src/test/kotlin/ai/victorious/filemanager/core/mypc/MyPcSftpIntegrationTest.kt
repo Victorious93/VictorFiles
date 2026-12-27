@@ -54,7 +54,7 @@ class MyPcSftpIntegrationTest {
             sshd.commandFactory = CommandFactory { channel, command ->
                 ProcessShellFactory(command, "/bin/sh", "-c", command).createShell(channel)
             }
-            sshd.setPublickeyAuthenticator { user, key, _ -> user == "don" && KeyUtils.compareKeys(clientKey.public, key) }
+            sshd.setPublickeyAuthenticator { user, key, _ -> user == "alex" && KeyUtils.compareKeys(clientKey.public, key) }
             sshd.setPasswordAuthenticator { _, _, _ -> false }
             sshd.start()
             server = sshd
@@ -69,7 +69,7 @@ class MyPcSftpIntegrationTest {
     }
 
     private fun profile(pins: List<String> = listOf(hostPin), hosts: List<String> = listOf("127.0.0.1")) =
-        PcProfile(MyPcIds.newProfileId(), "Test PC", "don", hosts, server.port, pins)
+        PcProfile(MyPcIds.newProfileId(), "Test PC", "alex", hosts, server.port, pins)
 
     private fun connector(key: KeyPair = clientKey, seen: MutableList<String>? = null) =
         MyPcConnector({ key }, { _, host -> seen?.add(host) })
@@ -133,7 +133,7 @@ class MyPcSftpIntegrationTest {
             connector(key = strangerKey).open(profile())
             fail("must be refused")
         } catch (e: KeyRejectedException) {
-            assertEquals("don", e.user)
+            assertEquals("alex", e.user)
         }
     }
 

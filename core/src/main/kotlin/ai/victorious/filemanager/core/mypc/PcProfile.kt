@@ -111,7 +111,7 @@ object PcProfileRules {
     /** Returns a list of plain-English problems; empty means the form is fine. */
     fun problems(name: String, user: String, hosts: List<String>, port: Int?, pinsText: String): List<String> = buildList {
         if (name.isBlank() || name.length > 64 || name.any { it.isISOControl() }) add("Name must be 1–64 characters.")
-        if (!validUser(user)) add("User must be a Linux user name like don (lowercase letters, digits, _ or -).")
+        if (!validUser(user)) add("User must be a Linux user name like alex (lowercase letters, digits, _ or -).")
         if (hosts.isEmpty() || hosts.size > 8) add("Enter 1 to 8 hosts, LAN address first.")
         hosts.filterNot(::validHost).forEach { add("Not a host name or IP address: $it") }
         if (port == null || port !in 1..65535) add("Port must be 1–65535 (normally 22).")

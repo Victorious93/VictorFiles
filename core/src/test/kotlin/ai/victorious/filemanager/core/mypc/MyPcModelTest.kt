@@ -61,18 +61,18 @@ class MyPcModelTest {
     }
 
     @Test fun profileToStringHasNoPins() {
-        val p = PcProfile("7Q2M4KXATB5N", "Desk", "don", listOf("192.168.1.42"), hostKeys = listOf("ssh-ed25519:SHA256:x"))
+        val p = PcProfile("7Q2M4KXATB5N", "Desk", "alex", listOf("192.168.1.42"), hostKeys = listOf("ssh-ed25519:SHA256:x"))
         assertFalse(p.toString().contains("SHA256"))
     }
 
     @Test fun lastSeenHostGoesFirst() {
-        val p = PcProfile("7Q2M4KXATB5N", "Desk", "don", listOf("192.168.1.42", "desk.tail1.ts.net"), lastSeenHost = "desk.tail1.ts.net")
+        val p = PcProfile("7Q2M4KXATB5N", "Desk", "alex", listOf("192.168.1.42", "desk.tail1.ts.net"), lastSeenHost = "desk.tail1.ts.net")
         assertEquals(listOf("desk.tail1.ts.net", "192.168.1.42"), p.connectOrder())
         assertEquals(listOf("192.168.1.42"), p.copy(hosts = listOf("192.168.1.42")).connectOrder())
     }
 
     @Test fun connectPlanGivesLanAShortTimeout() {
-        val p = PcProfile("7Q2M4KXATB5N", "Desk", "don", listOf("192.168.1.42", "desk.local", "100.101.7.12", "desk.tail1.ts.net", "example.com", "[fd7a:115c:a1e0::1]", "desk"))
+        val p = PcProfile("7Q2M4KXATB5N", "Desk", "alex", listOf("192.168.1.42", "desk.local", "100.101.7.12", "desk.tail1.ts.net", "example.com", "[fd7a:115c:a1e0::1]", "desk"))
         val plan = ConnectPlan.plan(p)
         assertEquals(
             listOf(ConnectPlan.Kind.LAN, ConnectPlan.Kind.LAN, ConnectPlan.Kind.TAILNET, ConnectPlan.Kind.TAILNET, ConnectPlan.Kind.OTHER, ConnectPlan.Kind.TAILNET, ConnectPlan.Kind.LAN),
@@ -88,13 +88,13 @@ class MyPcModelTest {
     }
 
     @Test fun formRules() {
-        assertTrue(PcProfileRules.problems("Desk", "don", listOf("192.168.1.42"), 22, "").isEmpty())
+        assertTrue(PcProfileRules.problems("Desk", "alex", listOf("192.168.1.42"), 22, "").isEmpty())
         assertEquals(listOf("192.168.1.42", "desk.local"), PcProfileRules.parseHosts("192.168.1.42, desk.local 192.168.1.42"))
-        assertTrue(PcProfileRules.problems("Desk", "Don", listOf("h"), 22, "").any { it.startsWith("User") })
-        assertTrue(PcProfileRules.problems("Desk", "don", emptyList(), 22, "").isNotEmpty())
-        assertTrue(PcProfileRules.problems("Desk", "don", listOf("999.1.1.1"), 22, "").isNotEmpty())
-        assertTrue(PcProfileRules.problems("Desk", "don", listOf("h"), 70000, "").isNotEmpty())
-        assertTrue(PcProfileRules.problems("Desk", "don", listOf("h"), 22, "bad-pin").isNotEmpty())
+        assertTrue(PcProfileRules.problems("Desk", "Alex", listOf("h"), 22, "").any { it.startsWith("User") })
+        assertTrue(PcProfileRules.problems("Desk", "alex", emptyList(), 22, "").isNotEmpty())
+        assertTrue(PcProfileRules.problems("Desk", "alex", listOf("999.1.1.1"), 22, "").isNotEmpty())
+        assertTrue(PcProfileRules.problems("Desk", "alex", listOf("h"), 70000, "").isNotEmpty())
+        assertTrue(PcProfileRules.problems("Desk", "alex", listOf("h"), 22, "bad-pin").isNotEmpty())
         assertTrue(PcProfileRules.validHost("[fe80::1]"))
         assertTrue(PcProfileRules.validHost("desk.tail1.ts.net"))
         assertFalse(PcProfileRules.validHost("bad host"))
@@ -102,7 +102,7 @@ class MyPcModelTest {
     }
 
     @Test fun shellQuoteKeepsPathsAsData() {
-        assertEquals("'/home/don/it'\\''s \$(rm -rf).txt'", MyPcSftpBackend.shellQuote("/home/don/it's \$(rm -rf).txt"))
+        assertEquals("'/home/alex/it'\\''s \$(rm -rf).txt'", MyPcSftpBackend.shellQuote("/home/alex/it's \$(rm -rf).txt"))
     }
 
     @Test fun p256KeysSignLikeSshlibLogin() {
