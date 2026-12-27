@@ -32,6 +32,7 @@ CI (`.github/workflows/ci.yml`) runs those plus an API 34 emulator smoke test ([
 ## Where it stands
 
 - Default look (Dec 2026): Dark + **Victorious blue** (`Palette.VICTORIOUS`, blue on navy-black from the launcher icon). A one-time `blue_default_v1` migration moves Classic and Fleet neon users to it. Classic's dark and light schemes now set every container role, so Material's baseline purple no longer leaks into folder badges and chips.
+- My PC (Dec 2026): profiles have a kind (PC, VictorLinux, VictorCloud) and a send folder; **Send to PC** (cloud-upload icon in the selection bar header) queues the existing verified upload jobs to a saved PC. Guides: `docs/VICTORLINUX.md`, `docs/VICTORCLOUD.md`. VictorLinux live editions get a new SSH host key every boot, so the explicit re-pin screen (design §7) is the next My PC step.
 - The newest published pre-release is v0.1.2 (2026-10-31). It predates the Files chrome redesign (#68) and the scrollable App Manager tabs, so a phone on v0.1.2 still shows the old bottom gap and wrapped tab labels; the CI `app-debug` artifact on `main` has the fixes.
 
 - Version `0.1.1`. Pre-releases are debug-signed and not device-tested.
