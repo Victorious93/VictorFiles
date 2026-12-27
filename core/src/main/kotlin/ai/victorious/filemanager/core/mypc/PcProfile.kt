@@ -27,6 +27,10 @@ data class PcProfile(
     val lastSeenAt: Long? = null,
     /** How the profile was created. P1 only creates [Source.MANUAL]. */
     val source: Source = Source.MANUAL,
+    /** What kind of machine this is (plain PC, VictorLinux, VictorCloud). Only changes presets, help text and the send folder. */
+    val kind: PcKind = PcKind.PC,
+    /** Folder that "Send to PC" copies into. Blank = automatic ([SendFolders.resolve]). Absolute, or relative to home. */
+    val sendFolder: String = "",
 ) {
     @Serializable
     enum class Source { MANUAL, VICTORSUITE }
@@ -41,7 +45,7 @@ data class PcProfile(
     }
 
     override fun toString(): String =
-        "PcProfile(id=$profileId, name=$name, user=$user, hosts=$hosts, port=$port, pins=${hostKeys.size})"
+        "PcProfile(id=$profileId, name=$name, kind=$kind, user=$user, hosts=$hosts, port=$port, pins=${hostKeys.size})"
 }
 
 object MyPcIds {

@@ -4,8 +4,11 @@ import ai.victorious.filemanager.FileManagerApplication
 import ai.victorious.filemanager.core.mypc.HostKeyMismatchException
 import ai.victorious.filemanager.core.mypc.HostKeyUnpinnedException
 import ai.victorious.filemanager.core.mypc.HostKeys
+import ai.victorious.filemanager.core.mypc.PcKind
+import ai.victorious.filemanager.core.mypc.PcKinds
 import ai.victorious.filemanager.core.mypc.PcProfile
 import ai.victorious.filemanager.core.mypc.PcProfileRules
+import ai.victorious.filemanager.core.mypc.SendFolders
 import ai.victorious.filemanager.core.net.RemotePaths
 import ai.victorious.filemanager.mypc.MyPcErrors
 import ai.victorious.filemanager.mypc.MyPcTransferWorker
@@ -34,6 +37,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,6 +84,7 @@ fun MyPcScreen(focusedPane: Int, onClose: () -> Unit, onEvent: (UiEvent) -> Unit
     var trust by remember { mutableStateOf<Pair<PcProfile, HostKeyUnpinnedException>?>(null) }
     var blocked by remember { mutableStateOf<Pair<PcProfile, HostKeyMismatchException>?>(null) }
     var removing by remember { mutableStateOf<PcProfile?>(null) }
+    var folderFor by remember { mutableStateOf<PcProfile?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     val errors by repo.lastError.collectAsState()
 
@@ -113,9 +118,10 @@ fun MyPcScreen(focusedPane: Int, onClose: () -> Unit, onEvent: (UiEvent) -> Unit
         LazyColumn(mod.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Text(
-                    "Open your Ubuntu PC's files over SFTP in either pane. Each PC is locked to its host key: if the key " +
-                        "ever changes, the app refuses to connect. Copy or move between a phone folder and a PC folder " +
-                        "to run a background transfer that resumes after a drop and is checked before it is kept.",
+                    "Open your PC, VictorLinux machine or VictorCloud server over SFTP in either pane. Each one is locked " +
+                        "to its host key: if the key ever changes, the app refuses to connect. Copy or move between a phone " +
+                        "folder and a PC folder, or select files and tap Send to PC, to run a background transfer that " +
+                        "resumes after a drop and is checked before it is kept.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -144,6 +150,7 @@ fun MyPcScreen(focusedPane: Int, onClose: () -> Unit, onEvent: (UiEvent) -> Unit
                     onOpen = { open(p) },
                     onKey = { keyFor = p },
                     onRemove = { removing = p },
+                    onSendFolder = { folderFor = p },
                 )
             }
             item { Text("Transfers", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
@@ -163,15 +170,22 @@ fun MyPcScreen(focusedPane: Int, onClose: () -> Unit, onEvent: (UiEvent) -> Unit
     }
 
     if (adding) {
-        AddPcDialog(onDismiss = { adding = false }) { name, user, hosts, port, pins, start ->
+        AddPcDialog(onDismiss = { adding = false }) { name, user, hosts, port, pins, start, kind, sendFolder ->
             scope.launch {
-                val r = withContext(Dispatchers.IO) { runCatching { repo.addManual(name, user, hosts, port, pins, start) } }
+                val r = withContext(Dispatchers.IO) { runCatching { repo.addManual(name, user, hosts, port, pins, start, kind, sendFolder) } }
                 r.onSuccess { adding = false; keyFor = it }
                     .onFailure { onEvent(UiEvent.ShowMessage(MyPcErrors.explain(it))) }
             }
         }
     }
     keyFor?.let { p -> PublicKeyDialog(p, context) { keyFor = null } }
+    folderFor?.let { p ->
+        SendFolderDialog(p, onDismiss = { folderFor = null }) { folder ->
+            runCatching { repo.setSendFolder(p.profileId, folder) }
+                .onSuccess { folderFor = null }
+                .onFailure { onEvent(UiEvent.ShowMessage(MyPcErrors.explain(it))) }
+        }
+    }
     trust?.let { (p, e) ->
         AlertDialog(
             onDismissRequest = { trust = null },
@@ -179,7 +193,7 @@ fun MyPcScreen(focusedPane: Int, onClose: () -> Unit, onEvent: (UiEvent) -> Unit
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("First connection to ${p.name} (${e.host}). On the PC, run:")
-                    Mono("ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub")
+                    PcKinds.preset(p.kind).hostKeyCommands.forEach { Mono(it) }
                     Text("The SHA256 part must match exactly:")
                     Mono(e.presented)
                     Text(
@@ -255,14 +269,33 @@ private fun Mono(text: String) {
 }
 
 @Composable
-private fun PcCard(p: PcProfile, busy: Boolean, lastError: Throwable?, onOpen: () -> Unit, onKey: () -> Unit, onRemove: () -> Unit) {
+private fun PcCard(
+    p: PcProfile,
+    busy: Boolean,
+    lastError: Throwable?,
+    onOpen: () -> Unit,
+    onKey: () -> Unit,
+    onRemove: () -> Unit,
+    onSendFolder: () -> Unit,
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, if (lastError is HostKeyMismatchException) FleetDark.Magenta else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(14.dp).fillMaxWidth()) {
             Text(p.name, style = MaterialTheme.typography.titleMedium)
+            if (p.kind != PcKind.PC) Text(PcKinds.label(p.kind), style = MaterialTheme.typography.labelMedium, color = FleetDark.Cyan)
             Text("${p.user}@${p.hosts.joinToString(", ")}  port ${p.port}", style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(
+                    "Send folder: " + p.sendFolder.ifBlank { "automatic" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                )
+                TextButton(onClick = onSendFolder) { Text("Change") }
+            }
             if (p.hostKeys.isEmpty()) {
                 Text("Host key not pinned yet: you'll be asked to check it on first connect.", style = MaterialTheme.typography.bodySmall, color = FleetDark.Magenta)
             } else {
@@ -350,8 +383,10 @@ private fun PublicKeyDialog(p: PcProfile, context: Context, onDismiss: () -> Uni
 @Composable
 private fun AddPcDialog(
     onDismiss: () -> Unit,
-    onSave: (name: String, user: String, hosts: List<String>, port: Int, pins: List<String>, start: String) -> Unit,
+    onSave: (name: String, user: String, hosts: List<String>, port: Int, pins: List<String>, start: String, kind: PcKind, sendFolder: String) -> Unit,
 ) {
+    var kind by remember { mutableStateOf(PcKind.PC) }
+    var sendFolder by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var hosts by remember { mutableStateOf("") }
@@ -364,6 +399,24 @@ private fun AddPcDialog(
         title = { Text("Add a PC") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PcKind.entries.forEach { k ->
+                        FilterChip(
+                            selected = kind == k,
+                            onClick = {
+                                val old = PcKinds.preset(kind)
+                                val next = PcKinds.preset(k)
+                                // Only replace values the user has not typed over.
+                                if (user.isBlank() || user == old.user) user = next.user
+                                if (port.isBlank() || port == old.port.toString()) port = next.port.toString()
+                                if (name.isBlank() || name == old.label) name = if (k == PcKind.PC) "" else next.label
+                                kind = k
+                            },
+                            label = { Text(PcKinds.label(k), maxLines = 1) },
+                        )
+                    }
+                }
+                Text(PcKinds.preset(kind).help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(user, { user = it.trim() }, label = { Text("PC user (e.g. don)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
@@ -388,6 +441,18 @@ private fun AddPcDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(start, { start = it }, label = { Text("Start folder (optional, default home)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    sendFolder, { sendFolder = it },
+                    label = { Text("Send folder (optional, e.g. ~/Inbox)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    if (kind == PcKind.VICTORLINUX) "Empty = VictorLinux's documents folder when it exists, otherwise home."
+                    else "Empty = the start folder, otherwise home. The folder must already exist.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 problems.forEach { Text(it, color = FleetDark.Magenta, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -395,10 +460,39 @@ private fun AddPcDialog(
             Button(onClick = {
                 val hostList = PcProfileRules.parseHosts(hosts)
                 val portNum = port.toIntOrNull()
-                problems = PcProfileRules.problems(name, user, hostList, portNum, pins)
-                if (problems.isEmpty()) onSave(name, user, hostList, portNum!!, HostKeys.parseList(pins), start)
+                problems = PcProfileRules.problems(name, user, hostList, portNum, pins) + listOfNotNull(SendFolders.problem(sendFolder))
+                if (problems.isEmpty()) onSave(name, user, hostList, portNum!!, HostKeys.parseList(pins), start, kind, sendFolder)
             }) { Text("Save") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun SendFolderDialog(p: PcProfile, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var folder by remember(p.profileId) { mutableStateOf(p.sendFolder) }
+    val problem = SendFolders.problem(folder)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Send folder for ${p.name}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Send to PC copies selected phone files here. Use a full path like /mnt/cloud/inbox, or a path under " +
+                        "home like ~/Inbox. The folder must already exist; the app never creates it for you.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(folder, { folder = it }, label = { Text("Send folder") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(
+                    if (p.kind == PcKind.VICTORLINUX) "Leave empty to use VictorLinux's documents folder when it exists, otherwise home."
+                    else "Leave empty to use the start folder, otherwise home.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                problem?.let { Text(it, color = FleetDark.Magenta, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(folder) }, enabled = problem == null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
