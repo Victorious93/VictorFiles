@@ -187,3 +187,7 @@ The Kotlin reader and test packages are pinned source copies from [VictorExtensi
 After reviewing a VictorExtensions batch, choose a P-256 DER public key for each package ID. Confirm the displayed SHA-256 fingerprint using a trusted independent source. Select every original file together with its detached signature, named by appending .sig to the entire filename. For example, select health.vext and health.vext.sig. Use distinct filenames.
 
 Verification checks all dependencies and compares the signed bytes with the digests in the open preview. Revoke any key to invalidate the batch. Keys are retained only for this review. Leaving the screen, replacing the selection or recreating the activity discards trust. This does not execute packages, verify real-world identities or grant permissions. [Publisher tooling and signature format](https://github.com/Victorious93/victorious-fleet/blob/677f93ff6d8f3fd0f23cb4ba73614c43268ef954/victor-extensions/PUBLISHERS.md).
+
+## Security checks
+
+`.github/workflows/security-scan.yml` scans for committed secrets (gitleaks, full git history) and known-vulnerable dependencies (osv-scanner, plus direct Gradle dependencies) on every pull request, on pushes to `main` and weekly. It is report-only: findings show as warnings and in the run summary, with secret values redacted, and never block a merge.
