@@ -442,7 +442,7 @@ private fun AddPcDialog(
                 }
                 Text(PcKinds.preset(kind).help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(user, { user = it.trim() }, label = { Text("PC user (e.g. don)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(user, { user = it.trim() }, label = { Text("PC user (e.g. alex)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     hosts, { hosts = it },
                     label = { Text("Hosts, LAN first (e.g. 192.168.1.42, desk.tail1234.ts.net)") },

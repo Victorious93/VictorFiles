@@ -15,7 +15,7 @@ class SendTargetsTest {
         PcProfile("7Q2M4KXATB5N", "Box", "victor", listOf("192.168.1.42"), kind = kind, sendFolder = send, startPath = start)
 
     @Test fun oldProfilesWithoutKindStillDecode() {
-        val old = """[{"profileId":"7Q2M4KXATB5N","name":"Desk","user":"don","hosts":["192.168.1.42"],"port":22}]"""
+        val old = """[{"profileId":"7Q2M4KXATB5N","name":"Desk","user":"alex","hosts":["192.168.1.42"],"port":22}]"""
         val list = Json { ignoreUnknownKeys = true }.decodeFromString(kotlinx.serialization.builtins.ListSerializer(PcProfile.serializer()), old)
         assertEquals(PcKind.PC, list.single().kind)
         assertEquals("", list.single().sendFolder)
@@ -68,8 +68,8 @@ class SendTargetsTest {
         assertEquals(SendFolders.How.HOME, SendFolders.resolve(profile(PcKind.VICTORCLOUD), "/data/data/com.termux/files/home") { false }.how)
         val r = SendFolders.resolve(profile(PcKind.VICTORCLOUD, start = "/mnt/cloud"), "/home/pi") { it == "/mnt/cloud" }
         assertEquals(SendFolders.Resolved("/mnt/cloud", SendFolders.How.START_FOLDER), r)
-        val missingStart = SendFolders.resolve(profile(PcKind.PC, start = "/gone"), "/home/don") { false }
-        assertEquals(SendFolders.Resolved("/home/don", SendFolders.How.HOME), missingStart)
+        val missingStart = SendFolders.resolve(profile(PcKind.PC, start = "/gone"), "/home/alex") { false }
+        assertEquals(SendFolders.Resolved("/home/alex", SendFolders.How.HOME), missingStart)
     }
 
     @Test fun folderProblems() {

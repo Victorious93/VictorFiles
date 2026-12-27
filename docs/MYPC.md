@@ -23,7 +23,7 @@ comes in phase 3 (see below).
    pinned, key-only SFTP session.
 3. Fill in:
    - **Name**: anything, e.g. *Desk*.
-   - **PC user**: your Linux login, e.g. `don`.
+   - **PC user**: your Linux login, e.g. `alex`.
    - **Hosts**: one or more addresses, LAN first, separated by commas. For example
      `192.168.1.42, desk.local, desk.tail1234.ts.net`. The app tries them in this order.
    - **SSH port**: normally 22.
