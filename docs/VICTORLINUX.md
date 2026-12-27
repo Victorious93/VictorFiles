@@ -1,196 +1,95 @@
-# Connect File Manager to a VictorLinux PC (draft)
+# Send files between VictorFiles and a VictorLinux PC
 
-**This is a draft user guide for a planned extra.** It is not in the app yet, and
-it is not a promise that the later features have been built. My PC itself already
-works with any OpenSSH PC; this page only explains how to use that existing pane
-with VictorLinux.
+VictorFiles reaches a VictorLinux PC through **My PC**: a key-only SFTP session pinned to the PC's
+host key. From the phone you can browse the PC in a pane, copy or move both ways, and **Send to PC**
+from the selection bar. The general guide is [docs/MYPC.md](MYPC.md). The design behind the
+VictorLinux extras is [docs/design/VICTORLINUX_INTEGRATION.md](design/VICTORLINUX_INTEGRATION.md).
 
-Full design, including optional quick links and "Send to PC models folder":
-[docs/design/VICTORLINUX_INTEGRATION.md](design/VICTORLINUX_INTEGRATION.md).
-The general My PC guide is [docs/MYPC.md](MYPC.md).
+VictorFiles and VictorLinux stay standalone. Neither needs the other.
 
-File Manager and VictorLinux stay standalone. You do not need one to use the
-other. Nothing here is required for ordinary Ubuntu or other Linux PCs.
+Checked against VictorLinux `main` at `b6c10aa` (27 Dec 2026). Not yet tested on a real VictorLinux
+PC with a real phone.
 
-## What you need
+## How files travel
 
-- File Manager with My PC (phase 1, from pull request #62).
-- A PC booted into VictorLinux (Arch or Debian edition), on the same Wi-Fi, or
-  both sides connected with the official Tailscale app for use away from home.
-- SSH turned on, with this phone's **plain** public key added for the user
-  **`victor`**.
+- Files go over **SFTP** on VictorLinux's own OpenSSH server. That is the only VictorLinux service
+  that accepts files. The inference gateway has no file routes, and the Victorious Mesh file share
+  on port 8090 is read-only (uploads get HTTP 405).
+- SSH on VictorLinux is off by default, key-only, user **`victor`**, and listens only on the
+  address you choose (LAN or mesh/Tailscale IP).
+- The phone logs in with its own Android Keystore key. No password is stored anywhere.
 
-Files always travel over **SFTP** (the same My PC session). VictorLinux's
-inference gateway is HTTP-only on `127.0.0.1:8080` by default and has no file
-routes, so you cannot send models or documents through that API.
+## 1. Add the PC in VictorFiles
 
-SSH does **not** survive a reboot. After every boot you must turn it on again,
-add the phone's key again, and re-pin the new host key. See [After a reboot](#after-a-reboot).
+1. Tools → **My PC** → **+** → pick **VictorLinux**. This fills user `victor` and port 22.
+2. **Hosts:** the address SSH will listen on, LAN first, for example `192.168.1.20, pc.tail1234.ts.net`.
+3. **Send folder** (optional): leave empty to use VictorLinux's documents folder (see below), or type
+   one such as `~/Inbox`. It must already exist on the PC.
+4. Tap **Save**. The app shows this phone's key line:
 
-## 1. Turn SSH on (VictorLinux)
-
-SSH is off until you enable it. Password logins are not supported.
-
-### Arch edition
-
-1. On the PC, open the **Control Center**.
-2. Open the **Server & Access** tab.
-3. In the card **SSH (off by default)**:
-   1. Paste a **plain** public key into **Public key (ssh-ed25519 …)** (see
-      step 2 below).
-   2. Tap **Add key**. The status should show a key count of at least one.
-   3. Set the listen address to the PC's LAN address or its Tailscale address
-      (`100.x`), **not** the default `127.0.0.1`. A loopback address only
-      accepts connections from the PC itself, so the phone cannot reach it.
-   4. Tap **Enable**. The card should read **SSH RUNNING on** that address,
-      "key authentication only".
-4. The PC prints a host-key fingerprint when SSH starts. You can also show it
-   with:
-
-   ```sh
-   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+   restrict ecdsa-sha2-nistp256 AAAAE2VjZHNh… victorpc:<deviceId>:filemanager
    ```
 
-**Disable** stops SSH and keeps the keys (until the next reboot, when they are
-lost anyway). **Remove all keys & disable** stops SSH and deletes the keys.
+   Tap **Copy line**. VictorLinux accepts the whole line, `restrict` included.
 
-Do not confuse this with **Revoke all remote access** on the same tab. That
-button is for the inference API key, not for SSH.
+## 2. Turn SSH on (VictorLinux)
 
-### Debian edition
+- **Arch edition:** Control Center → **Server & Access** → SSH. Paste the line, **Add key**, set the
+  listen address to the LAN or Tailscale IP (not `127.0.0.1`), then **Enable**.
+- **Debian / Pi edition:** the Tk Control Center **SSH** tab, or `victor-ctl ssh enable`. The older
+  `victor-priv ssh-enable KEYFILE BIND` also works, with the key line in a file owned by `victor`.
+- **Over Victorious Mesh:** turn on **SSH over the mesh** in the Mesh tab; it listens on the mesh
+  address only.
 
-Debian's Control Center has **no SSH controls**. The **Remote access** tab is
-only for the inference API.
+Show the host key on the PC:
 
-1. Save this phone's **plain** public key (see step 2) to a file owned by
-   `victor`, for example `/home/victor/filemanager.pub`. One line, no
-   `restrict` prefix.
-2. On the PC, turn SSH on and install that key, listening on the address the
-   phone will use (LAN or Tailscale IP, not `127.0.0.1`):
-
-   ```sh
-   victor-priv ssh-enable /home/victor/filemanager.pub 192.168.1.20
-   ```
-
-   Replace the path and the IP with yours.
-3. Show the host-key fingerprint:
-
-   ```sh
-   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-   ```
-
-**Revoke ALL** on **Control Center → Remote access** turns SSH off and removes
-the keys. It also revokes the inference API key.
-
-## 2. Let the phone log in
-
-In File Manager:
-
-1. Open **Tools → My PC** → **+**.
-2. **Name:** anything, for example *VictorLinux*.
-3. **PC user:** `victor` (not your usual Ubuntu name, unless this is a different
-   PC).
-4. **Hosts:** the same address SSH is listening on, LAN first. For example
-   `192.168.1.20, pc.tail1234.ts.net`.
-5. **SSH port:** `22`, unless you changed it.
-6. Tap **Save**, then **Key**.
-
-The app shows a line like:
-
-```
-restrict ecdsa-sha2-nistp256 AAAAE2VjZHNh… victorpc:<deviceId>:filemanager
+```sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-**Important:** use a **plain** public key with VictorLinux. The first word must
-be the key type, for example `ecdsa-sha2-nistp256` or `ssh-ed25519`. The Arch
-Control Center and Debian's `victor-priv ssh-enable` reject a line that starts
-with options such as `restrict`. That is by design.
+## 3. Pin the host key
 
-Paste only the plain key: the type, the `AAAA…` blob, and optionally the
-`victorpc:…:filemanager` comment. Leave off `restrict`.
+In VictorFiles tap **Open in pane**. Compare the key shown with the one on the PC and tap
+**It matches, pin it** only if they match. Nothing is sent before that.
 
-## 3. Pin the host key on first connect
+## 4. Send, browse and pull
 
-1. In File Manager tap **Open in pane**.
-2. If you did not type the host key when adding the PC, the app shows the key
-   the PC presented and waits. Compare it with
-   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the PC.
-3. Tap **It matches, pin it** only if they match. Nothing is sent before you
-   confirm.
+- **Send:** select files or folders on the phone, tap the cloud-upload button in the selection bar,
+  pick the VictorLinux PC, check the folder, count and size, and tap **Send**.
+- **Browse and pull:** **Open in pane**, then copy from the PC pane to a phone folder in the other pane.
+- Every transfer writes `<name>.partial`, resumes after a drop, checks size and SHA-256, and only
+  then takes the real name. A taken name gets `(1)`.
+- Encrypted backups (VictorAuth, VictorVault) are sent byte for byte and stay encrypted.
 
-If the PC later answers with a different key, the app **blocks the connection**.
-There is no "connect anyway", and the new key is never pinned automatically.
-See [After a reboot](#after-a-reboot) if you just rebooted VictorLinux.
-
-## 4. Browse and copy, as usual
-
-The pane works like any other My PC: list, rename, delete, new folder, and
-Copy or Move between the phone and the PC. Transfers write `<name>.partial`,
-resume if the link drops, check size and SHA-256, and only then take the real
-name. See [My PC](MYPC.md) for the details.
-
-On VictorLinux you will usually find:
-
-- **Debian:** `/run/victor/data/models/` and `/run/victor/data/documents/`
-  (also as `/run/victor/root/…` and `~/VictorData/…`). There is no backups
-  folder.
-- **Arch:** `~/victor-data` (the data root `/mnt/victordata/victorlinux`, or
-  legacy `tori/`), and, if you set them, `~/victor-storage/models`,
-  `~/victor-storage/documents` and `~/victor-storage/backups`.
+With no send folder set, VictorFiles uses the first of these that exists on the PC:
+`/run/victor/data/documents`, `/run/victor/root/documents`, `~/VictorData/documents`,
+`/mnt/victordata/victorlinux/documents`, `/mnt/victordata/tori/documents`,
+`~/victor-data/documents`, `~/victor-storage/documents`, `~/documents`, `~/Documents`.
+If none exists, it uses home.
 
 ## After a reboot
 
-On both editions, a reboot wipes SSH state on the live root:
-
-- SSH is off (Arch does not start it at boot).
-- The phone's line in `authorized_keys` is gone.
-- The next time you enable SSH, the PC gets a **new** host key.
-
-Do this every time you reboot the VictorLinux PC:
-
-1. On the PC, turn SSH on again and add the phone's **plain** public key
-   again (Arch: Control Center steps above; Debian:
-   `victor-priv ssh-enable KEYFILE BIND`), using a LAN or Tailscale listen
-   address.
-2. On the PC, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` and
-   keep that fingerprint visible.
-3. On the phone, open the PC again. File Manager will block the connection
-   and show a screen along the lines of **"This PC's identity changed, which
-   is expected after a VictorLinux reboot."** It lists the old (pinned)
-   fingerprint and the new one. Nothing is sent, and the pin is not updated
-   on its own.
-4. Compare the new fingerprint with the one on the PC. Only if they match,
-   tap **"It matches, pin the new key"** (or the same wording the app
-   ships). If they do not match, leave it blocked.
-
-Re-pinning alone is not enough: if you skip step 1, the PC will still refuse
-the phone's login key.
-
-## Optional extras (not built yet)
-
-These are described in the [design doc](design/VICTORLINUX_INTEGRATION.md) and
-wait for Victorious's approval:
-
-- Quick links to Models, Documents and Backups, shown only when those folders
-  exist after an SFTP check of the candidate paths above (and ordinary names
-  such as `~/models`). They also appear on an ordinary SSH PC that happens to
-  have the same folder names. A missing path, including Debian's lack of a
-  backups folder, simply hides that link.
-- **Send to PC models folder** for `.gguf` files, using the same resumable,
-  verified transfer.
-- The identity-changed screen and explicit re-pin button described above.
+- Your `authorized_keys` lines are saved on persistent storage (Arch
+  `victorlinux/security/ssh_authorized_keys`, Debian/Pi `secrets/ssh_authorized_keys` on
+  `VICTORDATA`) and come back after a reboot. In a temporary session they are not saved.
+- SSH itself stays off until you enable it again.
+- On the live Arch and Debian editions the **SSH host key is new after every boot** (the image
+  ships no host keys and does not save them). VictorFiles then blocks the connection, as it must.
+  Until the planned re-pin screen ships, remove the PC in Tools → My PC and add it again, then add
+  the new key line on the PC and pin the new host key.
 
 ## If something goes wrong
 
 | What you see | What to try |
 | --- | --- |
-| The phone cannot connect at all | Confirm SSH is running, the listen address is the LAN or Tailscale IP (not `127.0.0.1`), and the phone can ping that address. After a reboot, SSH is off until you enable it again. |
-| "The key was refused" | The plain public key is not in `victor`'s `authorized_keys` (it is wiped on every reboot), or you pasted the `restrict …` line into **Add key** or `KEYFILE`. Add a plain key and try again. |
-| "This PC's identity changed" / "Connection blocked" | After a VictorLinux reboot this is expected. Re-enable SSH, add the plain key again, compare the old and new fingerprints on the screen with the PC, and re-pin only if they match. If you did not reboot the PC and the fingerprint does not match, do not re-pin. |
-| No Models / Documents / Backups links | Those extras are not in the app yet. You can still open the folder by hand if it exists (Debian: `/run/victor/data/…` or `~/VictorData/…`; Arch: `~/victor-data` or `~/victor-storage/…`). |
+| Can't reach the PC | SSH is off after a reboot. Check the listen address is the LAN or Tailscale IP, not `127.0.0.1`. |
+| The key was refused | Add the line from **Key** for the user `victor`. In a temporary session the keys were not saved. |
+| Connection blocked (host key changed) | Expected after a reboot of the live editions. Compare on the PC; re-pair only if you rebooted it yourself. |
+| Send folder not found | Create the folder on the PC, or clear the send folder (Tools → My PC → **Change**). |
 
-## Privacy
+## Not built yet
 
-My PC still stores no password and no private key. The login key stays in the
-phone's Android Keystore. The public key is not a secret. Profiles only keep
-the name, user, hosts, port and pinned host keys.
+- Quick links to Models, Documents and Backups.
+- Send `.gguf` files to the models folder.
+- An explicit "this PC's identity changed, pin the new key" screen for the reboot case.
