@@ -4,7 +4,9 @@ import ai.victorious.filemanager.core.mypc.HostKeys
 import ai.victorious.filemanager.core.mypc.MyPcConnector
 import ai.victorious.filemanager.core.mypc.MyPcIds
 import ai.victorious.filemanager.core.mypc.MyPcSftpBackend
+import ai.victorious.filemanager.core.mypc.PcKind
 import ai.victorious.filemanager.core.mypc.PcProfile
+import ai.victorious.filemanager.core.mypc.SendFolders
 import ai.victorious.filemanager.core.mypc.SshKeyFormat
 import ai.victorious.filemanager.core.net.AuthKind
 import ai.victorious.filemanager.core.net.RemoteBackend
@@ -62,7 +64,16 @@ class MyPcRepository(context: Context) {
     fun get(profileId: String): PcProfile? = list().firstOrNull { it.profileId == profileId }
 
     /** Adds a PC by hand and creates its Keystore key. */
-    fun addManual(name: String, user: String, hosts: List<String>, port: Int, pins: List<String>, startPath: String): PcProfile {
+    fun addManual(
+        name: String,
+        user: String,
+        hosts: List<String>,
+        port: Int,
+        pins: List<String>,
+        startPath: String,
+        kind: PcKind = PcKind.PC,
+        sendFolder: String = "",
+    ): PcProfile {
         val p = PcProfile(
             profileId = MyPcIds.newProfileId(),
             name = name.trim(),
@@ -72,6 +83,8 @@ class MyPcRepository(context: Context) {
             hostKeys = pins,
             startPath = startPath.trim(),
             pairedAt = System.currentTimeMillis(),
+            kind = kind,
+            sendFolder = sendFolder.trim(),
         )
         MyPcKeys.ensure(p.keyAlias)
         synchronized(this) { persist(list() + p) }
@@ -84,6 +97,13 @@ class MyPcRepository(context: Context) {
         val next = edit(cur).copy(profileId = cur.profileId, hostKeys = cur.hostKeys)
         persist(list().map { if (it.profileId == profileId) next else it })
         close(profileId)
+    }
+
+    /** Changes where "Send to PC" copies files. Blank = automatic. Connection details and pins are untouched. */
+    fun setSendFolder(profileId: String, folder: String) = synchronized(this) {
+        SendFolders.problem(folder)?.let { throw IllegalArgumentException(it) }
+        val cur = get(profileId) ?: return@synchronized
+        persist(list().map { if (it.profileId == profileId) cur.copy(sendFolder = folder.trim()) else it })
     }
 
     /**

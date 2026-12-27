@@ -125,6 +125,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material.icons.outlined.ClearAll
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
@@ -156,6 +157,7 @@ fun FileManagerApp(
     val dualPane = prefs.effectiveDualPane(windowLayout.expanded)
     LaunchedEffect(windowLayout.expanded) { themeSettings.expandedWindow.value = windowLayout.expanded }
     var showCreate by remember { mutableStateOf(false) }
+    var sendSources by remember { mutableStateOf<List<String>?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { onRefreshPermissions() }
@@ -332,6 +334,15 @@ fun FileManagerApp(
                                 if (apks.isEmpty()) onEvent(UiEvent.ShowMessage("Select one or more .apk files"))
                                 else apkAction(context, onEvent) { ai.victorious.filemanager.apk.ApkInstaller.install(context, apks) }
                             },
+                            onSendToPc = {
+                                val picked = focused.selected.toList()
+                                when {
+                                    picked.isEmpty() -> Unit
+                                    picked.any(ai.victorious.filemanager.core.net.RemotePaths::isRemote) ->
+                                        onEvent(UiEvent.ShowMessage("Send to PC works on files on this phone. Open the PC in the other pane to copy between network places."))
+                                    else -> sendSources = picked
+                                }
+                            },
                             onShare = {
                                 val files = selectedFiles(state)
                                 if (files.isEmpty()) onEvent(UiEvent.ShowMessage("Select files to share"))
@@ -416,6 +427,15 @@ fun FileManagerApp(
     }
     }
 
+    sendSources?.let { sources ->
+        SendToPcDialog(
+            sources = sources,
+            focusedPane = state.focusedPane,
+            onDismiss = { sendSources = null },
+            onQueued = { sendSources = null; onEvent(UiEvent.ClearSelection(state.focusedPane)) },
+            onEvent = onEvent,
+        )
+    }
     if (showCreate) {
         CreateDialog(
             onDismiss = { showCreate = false },
@@ -502,6 +522,7 @@ private fun SelectionActionBar(
     onRename: () -> Unit,
     onZip: () -> Unit,
     onInstall: () -> Unit,
+    onSendToPc: () -> Unit,
     onShare: () -> Unit,
 ) {
     Surface(
@@ -516,6 +537,9 @@ private fun SelectionActionBar(
                     modifier = Modifier.weight(1f).testTag("selection-count"),
                     style = MaterialTheme.typography.titleSmall,
                 )
+                IconButton(onClick = onSendToPc, modifier = Modifier.size(40.dp).testTag("send-to-pc-action")) {
+                    Icon(Icons.Outlined.CloudUpload, contentDescription = "Send to PC, VictorLinux or VictorCloud")
+                }
                 IconButton(onClick = onSelectAll, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.SelectAll, contentDescription = "Select all") }
                 IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.ClearAll, contentDescription = "Clear selection") }
             }
