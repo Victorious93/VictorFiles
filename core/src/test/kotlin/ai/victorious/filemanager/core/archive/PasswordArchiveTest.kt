@@ -47,6 +47,24 @@ class PasswordArchiveTest {
         }
     }
 
+    @Test fun verifyProbeSkipsTinyFiles() {
+        assertEquals(20L, Archives.pickVerifyProbe(listOf(1L, 70_000L, 20L, 3_300L)) { it })
+        // Every file below the minimum: the largest one is decoded.
+        assertEquals(9L, Archives.pickVerifyProbe(listOf(1L, 9L, 4L)) { it })
+        assertEquals(null, Archives.pickVerifyProbe(emptyList<Long>()) { it })
+    }
+
+    @Test fun wrongPasswordIsRejectedRepeatedlyForStoredArchive() {
+        // A stored archive with a 1-byte file used to accept a wrong password about 1 time in 256.
+        val src = sources()
+        repeat(40) { i ->
+            val out = File(tmp.root, "w-$i.7z")
+            ArchiveWriter.create(src, out, CreateFormat.SEVEN_Z, CompressionLevel.STORE, "right".toCharArray())
+            assertFalse("try $i", Archives.verifySevenZPassword(out, "wrong".toCharArray()))
+            assertTrue(Archives.verifySevenZPassword(out, "right".toCharArray()))
+        }
+    }
+
     @Test fun sevenZWithoutPasswordAsksOrRejectsWrongOne() {
         val src = sources()
         val out = File(tmp.root, "locked.7z")

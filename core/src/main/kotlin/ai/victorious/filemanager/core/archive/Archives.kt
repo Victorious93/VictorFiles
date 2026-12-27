@@ -164,12 +164,16 @@ object Archives {
     }
 
     /**
-     * True when [password] opens this 7z. Writes nothing: it decodes the smallest file fully
-     * (so the CRC is checked) and discards the bytes. A damaged archive also returns false.
+     * True when [password] opens this 7z. Writes nothing: it decodes one file fully (so the CRC is
+     * checked) and discards the bytes. A damaged archive also returns false.
+     *
+     * The probe is the smallest file of at least [MIN_PROBE_BYTES]: with a wrong key, a stored
+     * 1-byte file decrypts to a random byte whose CRC matches 1 time in 256, which let a wrong
+     * password pass now and then. Only when every file is smaller is the largest one used.
      */
     fun verifySevenZPassword(file: File, password: CharArray): Boolean = try {
         sevenZ(file, password) { z ->
-            val probe = z.entries.filter { it.hasStream() && it.size > 0 }.minByOrNull { it.size } ?: return@sevenZ true
+            val probe = pickVerifyProbe(z.entries.filter { it.hasStream() && it.size > 0 }) { it.size } ?: return@sevenZ true
             z.getInputStream(probe).use { input ->
                 val buf = ByteArray(8192)
                 while (input.read(buf) >= 0) { /* discard */ }
@@ -179,6 +183,12 @@ object Archives {
     } catch (e: IOException) {
         false
     }
+
+    internal const val MIN_PROBE_BYTES = 16L
+
+    /** Smallest item of at least [MIN_PROBE_BYTES], else the largest; null for an empty list. */
+    internal fun <T> pickVerifyProbe(items: List<T>, size: (T) -> Long): T? =
+        items.filter { size(it) >= MIN_PROBE_BYTES }.minByOrNull(size) ?: items.maxByOrNull(size)
 
     /**
      * Extracts a 7z, decrypting with [password] when it has one. A wrong password shows up as a
