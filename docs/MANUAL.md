@@ -613,9 +613,10 @@ back-off, and each job in the list shows its last result. Tap **Remove** to stop
 
 ### 3.27 My PC (your PC over SFTP)
 
-Tools → **My PC** opens your own Ubuntu PC in either pane over SFTP. Full guide: `docs/MYPC.md`.
+Tools → **My PC** opens your own Linux PC, a **VictorLinux** machine or a **VictorCloud** server in
+either pane over SFTP. Full guide: `docs/MYPC.md`.
 
-1. Tap **+** and enter a name, your PC user, the PC's addresses (LAN first, then a Tailscale
+1. Tap **+**, pick **PC**, **VictorLinux** or **VictorCloud** (this fills the usual user and port), and enter a name, your PC user, the PC's addresses (LAN first, then a Tailscale
    `*.ts.net` name for away from home), the port, and optionally its host key
    (`ssh-ed25519:SHA256:…`, from `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the PC).
 2. Tap **Key**, **Copy line**, and add that line to `~/.ssh/authorized_keys` on the PC. The key is
@@ -630,7 +631,18 @@ anyway. If you reinstalled the PC yourself, remove it and add it again.
 notification. It writes `name.partial`, resumes after a drop, checks size and SHA-256, and only then
 uses the real name. Move deletes the source only after that check.
 
-Related (not in the app yet): a draft guide for using My PC with a VictorLinux machine is in `docs/VICTORLINUX.md`, and the design is in `docs/design/VICTORLINUX_INTEGRATION.md`.
+**Send to PC.** Select files or folders on the phone and tap the cloud-upload button at the top of the
+selection bar. Pick a saved PC. The app connects, shows the folder, the file count and the size, and
+sends only when you tap **Send**. It uses the same background transfer as Copy. Files go as they
+are, so an encrypted VictorAuth or VictorVault backup stays encrypted. The folder is the PC's
+**Send folder** (Tools → My PC → **Change**), which must already exist. When it is empty, a
+VictorLinux machine uses its documents folder if it has one; anything else uses the start folder,
+then home.
+
+**Get files back.** Tap **Open in pane** on the PC and copy from it to a phone folder in the other pane.
+
+VictorLinux steps: `docs/VICTORLINUX.md`. VictorCloud is still a design; any SFTP server it runs
+(a Raspberry Pi on port 22, or Termux on an old phone on port 8022) works with My PC.
 
 ### 3.28 Server mode (FTP / SFTP / web)
 
@@ -1110,8 +1122,8 @@ Keeps two folders in step, on this phone or on a connection you saved. Steps in 
 Opens your own computer over SFTP in a pane. Steps in 3.27.
 
 - **Open it:** Tools → My PC.
-- **Changes files:** yes, when you copy or move between phone and PC. A copy is written as `name.partial`,
-  checked, and only then renamed, so a dropped connection never leaves a half file under the real name.
+- **Changes files:** yes, when you copy, move or **Send to PC** between phone and PC. A copy is written as
+  `name.partial`, checked, and only then renamed, so a dropped connection never leaves a half file under the real name.
 
 ### 8.8 Security
 
