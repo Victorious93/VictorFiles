@@ -57,8 +57,12 @@ The `victorpc:…:filemanager` comment lets you find and remove exactly this app
   only if it matches. Nothing is sent to the PC before you confirm.
 - After that, if the PC ever answers with a different key, the app **blocks the connection** with a
   red warning showing the pinned and presented keys. There is no "connect anyway", it does not try
-  the next address, and background transfers stop without retrying. If you reinstalled the PC
-  yourself, remove it and add it again.
+  the next address, and background transfers stop without retrying.
+- The warning (**This PC's identity changed**) shows the old and new keys and the command to run
+  on the PC. Only if the new key matches what the PC shows, tap **It matches, pin the new key**. That
+  tap is the only way a pin is replaced; nothing re-pins on its own. If you did not reboot or
+  reinstall the PC yourself, tap **Leave blocked**. For a **VictorLinux** PC the warning adds that a
+  change is expected after a reboot, because its live editions make a new host key every boot.
 
 The pin format is the fleet one: `<keytype>:SHA256:<base64 without padding>`, compared as exact text.
 
@@ -173,8 +177,8 @@ cbssh in phase 2 touches only that file. The host-key, resume and verify logic d
 - Pin VictorSuite's signer before trusting its provider.
 
 **VictorLinux and VictorCloud** (Dec 2026): the PC kind, presets, send folder and Send to PC are in
-the app. **Still planned:** folder quick links, sending `.gguf` files to a models folder, and an
-explicit re-pin screen for VictorLinux's new host key after each reboot. Design:
+the app, and so is the explicit re-pin screen for a changed host key. **Still planned:** folder
+quick links and sending `.gguf` files to a models folder. Design:
 [docs/design/VICTORLINUX_INTEGRATION.md](design/VICTORLINUX_INTEGRATION.md). Guides:
 [docs/VICTORLINUX.md](VICTORLINUX.md) and [docs/VICTORCLOUD.md](VICTORCLOUD.md). VictorFiles still
 works fully without VictorLinux or VictorCloud, and the other way around.

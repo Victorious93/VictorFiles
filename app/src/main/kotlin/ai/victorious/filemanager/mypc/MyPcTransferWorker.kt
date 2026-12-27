@@ -55,7 +55,7 @@ class MyPcTransferWorker(context: Context, params: WorkerParameters) : Coroutine
         val pc = try {
             app.myPc.openDetached(profileId)
         } catch (e: HostKeyMismatchException) {
-            return@withContext fail("Blocked: ${pcName}'s host key changed. Nothing was transferred. Re-pair the PC.")
+            return@withContext fail("Blocked: ${pcName}'s host key changed. Nothing was transferred. Open it in Tools → My PC to compare the new key.")
         } catch (e: HostKeyUnpinnedException) {
             return@withContext fail("Open My PC and confirm ${pcName}'s host key first.")
         } catch (e: KeyRejectedException) {

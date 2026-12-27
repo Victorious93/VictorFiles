@@ -75,9 +75,10 @@ If none exists, it uses home.
   `VICTORDATA`) and come back after a reboot. In a temporary session they are not saved.
 - SSH itself stays off until you enable it again.
 - On the live Arch and Debian editions the **SSH host key is new after every boot** (the image
-  ships no host keys and does not save them). VictorFiles then blocks the connection, as it must.
-  Until the planned re-pin screen ships, remove the PC in Tools → My PC and add it again, then add
-  the new key line on the PC and pin the new host key.
+  ships no host keys and does not save them). VictorFiles then blocks the connection and shows
+  **This PC's identity changed, which is expected after a VictorLinux reboot**, with the old and
+  new keys. Turn SSH on again on the PC, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+  there, and tap **It matches, pin the new key** only if it matches. Nothing is re-pinned on its own.
 
 ## If something goes wrong
 
@@ -85,11 +86,10 @@ If none exists, it uses home.
 | --- | --- |
 | Can't reach the PC | SSH is off after a reboot. Check the listen address is the LAN or Tailscale IP, not `127.0.0.1`. |
 | The key was refused | Add the line from **Key** for the user `victor`. In a temporary session the keys were not saved. |
-| Connection blocked (host key changed) | Expected after a reboot of the live editions. Compare on the PC; re-pair only if you rebooted it yourself. |
+| This PC's identity changed | Expected after a reboot of the live editions. Compare on the PC and pin the new key only if it matches and you rebooted it yourself. |
 | Send folder not found | Create the folder on the PC, or clear the send folder (Tools → My PC → **Change**). |
 
 ## Not built yet
 
 - Quick links to Models, Documents and Backups.
 - Send `.gguf` files to the models folder.
-- An explicit "this PC's identity changed, pin the new key" screen for the reboot case.

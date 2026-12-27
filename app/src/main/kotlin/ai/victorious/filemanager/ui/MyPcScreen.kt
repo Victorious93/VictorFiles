@@ -8,6 +8,7 @@ import ai.victorious.filemanager.core.mypc.PcKind
 import ai.victorious.filemanager.core.mypc.PcKinds
 import ai.victorious.filemanager.core.mypc.PcProfile
 import ai.victorious.filemanager.core.mypc.PcProfileRules
+import ai.victorious.filemanager.core.mypc.PinChange
 import ai.victorious.filemanager.core.mypc.SendFolders
 import ai.victorious.filemanager.core.net.RemotePaths
 import ai.victorious.filemanager.mypc.MyPcErrors
@@ -214,30 +215,53 @@ fun MyPcScreen(focusedPane: Int, onClose: () -> Unit, onEvent: (UiEvent) -> Unit
         )
     }
     blocked?.let { (p, e) ->
+        val expected = PinChange.expectedAfterReboot(p.kind)
+        val canPin = HostKeys.isValidPin(e.presented) && e.expected.isNotEmpty()
         AlertDialog(
             onDismissRequest = { blocked = null },
-            title = { Text("Connection blocked", color = FleetDark.Magenta) },
+            title = { Text("This PC's identity changed", color = FleetDark.Magenta) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("${p.name} at ${e.host} answered with a different host key than the one pinned.")
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "${p.name} at ${e.host} answered with a different host key than the one pinned. " +
-                            "This can mean the PC was reinstalled, or that something is pretending to be it. " +
-                            "Nothing was sent and the app will not connect.",
+                        if (expected) {
+                            "That is expected after a VictorLinux reboot: its live editions make a new host key on every boot. " +
+                                "It can also mean something is pretending to be the PC."
+                        } else {
+                            "This can mean the PC was reinstalled, or that something is pretending to be it."
+                        },
                     )
+                    Text("Nothing was sent, and the app will not connect with this key.", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
-                    Text("Pinned:", fontWeight = FontWeight.SemiBold)
+                    Text("Pinned (old):", fontWeight = FontWeight.SemiBold)
                     e.expected.forEach { Mono(it) }
-                    Text("Presented:", fontWeight = FontWeight.SemiBold)
+                    Text("Presented (new):", fontWeight = FontWeight.SemiBold)
                     Mono(e.presented)
                     Spacer(Modifier.height(8.dp))
+                    Text("On the PC, run:", style = MaterialTheme.typography.bodySmall)
+                    PcKinds.preset(p.kind).hostKeyCommands.forEach { Mono(it) }
                     Text(
-                        "If you reinstalled the PC yourself, remove it here and add it again (re-pair). There is no " +
-                            "\"connect anyway\".",
+                        "Pin the new key only if the SHA256 part matches what the PC shows. If you did not reboot or " +
+                            "reinstall the PC yourself, leave it blocked." +
+                            if (expected) " After a reboot, also turn SSH on again in VictorLinux." else "",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             },
-            confirmButton = { Button(onClick = { blocked = null }) { Text("Close") } },
+            confirmButton = { Button(onClick = { blocked = null }) { Text("Leave blocked") } },
+            dismissButton = {
+                if (canPin) {
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { repo.repinAfterCheck(p.profileId, e.expected, e.presented) }
+                                .onSuccess { blocked = null; repo.get(p.profileId)?.let(::open) }
+                                .onFailure { blocked = null; onEvent(UiEvent.ShowMessage(MyPcErrors.explain(it))) }
+                        },
+                        border = BorderStroke(1.dp, FleetDark.Magenta),
+                    ) { Text("It matches, pin the new key", color = FleetDark.Magenta) }
+                }
+            },
         )
     }
     removing?.let { p ->
@@ -303,7 +327,7 @@ private fun PcCard(
             }
             p.lastSeenHost?.let { Text("Last reached at $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (lastError is HostKeyMismatchException) {
-                Text("Blocked: host key changed. Re-pair to use this PC again.", color = FleetDark.Magenta, style = MaterialTheme.typography.bodySmall)
+                Text("Blocked: host key changed. Tap Open in pane to compare the new key.", color = FleetDark.Magenta, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

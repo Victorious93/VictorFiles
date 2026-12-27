@@ -104,3 +104,38 @@ class SendTargetsTest {
         }
     }
 }
+
+class PinChangeTest {
+    private val old = "ssh-ed25519:SHA256:" + "A".repeat(43)
+    private val new = "ssh-ed25519:SHA256:" + "B".repeat(43)
+
+    @Test fun replacesOnlyWhatTheWarningShowed() {
+        assertEquals(listOf(new), PinChange.replace(listOf(old), listOf(old), new))
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun refusesWhenPinsChangedSinceTheWarning() {
+        PinChange.replace(listOf(new), listOf(old), "ssh-ed25519:SHA256:" + "C".repeat(43))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun refusesAnUnreadableKey() {
+        PinChange.replace(listOf(old), listOf(old), "unreadable key")
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun refusesAnUnpinnedProfile() {
+        PinChange.replace(emptyList(), emptyList(), new)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun refusesTheSameKey() {
+        PinChange.replace(listOf(old), listOf(old), old)
+    }
+
+    @Test fun onlyVictorLinuxExpectsAChange() {
+        assertTrue(PinChange.expectedAfterReboot(PcKind.VICTORLINUX))
+        assertTrue(!PinChange.expectedAfterReboot(PcKind.PC))
+        assertTrue(!PinChange.expectedAfterReboot(PcKind.VICTORCLOUD))
+    }
+}

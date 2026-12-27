@@ -6,8 +6,10 @@ pushing files from VictorFiles to VictorLinux and VictorCloud ("let's add these 
 - **Built:** PC kind (PC / VictorLinux / VictorCloud) with presets, a per-PC send folder (VictorLinux
   falls back to the first existing documents folder from §5), and **Send to PC** from the selection
   bar, which reuses the phase 1 transfer unchanged. User guide: [docs/VICTORLINUX.md](../VICTORLINUX.md).
-- **Next:** the identity-changed / explicit re-pin screen (§7), then quick links (§5) and `.gguf`
-  send (§6).
+- **Built (phase 2):** the identity-changed screen with an explicit **It matches, pin the new key**
+  button (§7). The "expected after a VictorLinux reboot" sentence is shown only for VictorLinux
+  profiles. A stale warning (pins changed since it was shown) is refused.
+- **Next:** quick links (§5) and `.gguf` send (§6).
 - **Corrections since this was written:** VictorLinux now accepts `authorized_keys` lines with
   options such as `restrict` on both editions, and saves `authorized_keys` on persistent storage.
   SSH host keys are still regenerated on every boot of the live editions, so §7 still applies.
