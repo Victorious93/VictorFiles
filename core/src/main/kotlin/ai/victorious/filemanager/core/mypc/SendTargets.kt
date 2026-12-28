@@ -160,3 +160,25 @@ object SendSummary {
         return Summary(paths.size, files, folders, bytes, paths.map { File(it).name }.take(maxNames))
     }
 }
+
+/**
+ * Replacing a pinned host key after the user compared the new one with the PC (design §7). The
+ * connection still hard-stops on a mismatch; this only runs on the user's explicit tap on the
+ * warning that showed both fingerprints. It never runs on its own.
+ */
+object PinChange {
+    /**
+     * Returns the new pin list. [shownPinned] is what the warning displayed as the old pins: if the
+     * profile changed since, the tap is refused so the user decides on what they actually saw.
+     */
+    fun replace(current: List<String>, shownPinned: List<String>, presented: String): List<String> {
+        require(HostKeys.isValidPin(presented)) { "The PC's new key could not be read, so it can't be pinned." }
+        check(current.isNotEmpty()) { "This PC has no pinned key yet. Open it to check its key first." }
+        check(current == shownPinned) { "This PC's pinned key changed since the warning. Open it again." }
+        require(presented !in current) { "That key is already pinned." }
+        return listOf(presented)
+    }
+
+    /** VictorLinux live editions make a new SSH host key on every boot, so a change there is expected. */
+    fun expectedAfterReboot(kind: PcKind) = kind == PcKind.VICTORLINUX
+}

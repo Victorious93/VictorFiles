@@ -624,8 +624,10 @@ either pane over SFTP. Full guide: `docs/MYPC.md`.
 3. Tap **Open in pane**. If you did not type the host key, compare the one shown with the PC and tap
    **It matches, pin it**.
 
-**Host key changed?** The app blocks the connection with a red warning and never offers to connect
-anyway. If you reinstalled the PC yourself, remove it and add it again.
+**Host key changed?** The app blocks the connection with a red warning, **This PC's identity
+changed**, showing the old and new keys. It never connects anyway. If you rebooted (VictorLinux) or
+reinstalled the PC yourself, compare the new key on the PC and tap **It matches, pin the new key**.
+Otherwise tap **Leave blocked**.
 
 **Copy / Move** between a phone folder and a PC folder runs in the background with a progress
 notification. It writes `name.partial`, resumes after a drop, checks size and SHA-256, and only then
@@ -788,7 +790,8 @@ screen lock or biometrics. This cannot be recovered.
 **Does this need DroidCommand AI?** No. Everything works without it.
 
 **My PC says "Connection blocked".** The PC answered with a different SSH host key than the one
-pinned. Nothing was sent. If you reinstalled the PC, remove it in Tools → My PC and add it again.
+pinned. Nothing was sent. In Tools → My PC tap **Open in pane**, compare the new key with the PC,
+and pin it only if it matches. A VictorLinux PC gets a new key after every reboot.
 
 **My PC says the key was refused.** Add the line from **Key** to `~/.ssh/authorized_keys` for that
 user on the PC (one line), then try again.

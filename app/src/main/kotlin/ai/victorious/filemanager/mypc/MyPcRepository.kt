@@ -5,6 +5,7 @@ import ai.victorious.filemanager.core.mypc.MyPcConnector
 import ai.victorious.filemanager.core.mypc.MyPcIds
 import ai.victorious.filemanager.core.mypc.MyPcSftpBackend
 import ai.victorious.filemanager.core.mypc.PcKind
+import ai.victorious.filemanager.core.mypc.PinChange
 import ai.victorious.filemanager.core.mypc.PcProfile
 import ai.victorious.filemanager.core.mypc.SendFolders
 import ai.victorious.filemanager.core.mypc.SshKeyFormat
@@ -108,13 +109,26 @@ class MyPcRepository(context: Context) {
 
     /**
      * Pins the first host key of a manual profile after the user compared it with the PC. Refused
-     * once anything is pinned: a changed key is a hard stop, never a re-pin.
+     * once anything is pinned: a changed key is a hard stop; only [repinAfterCheck] replaces it.
      */
     fun pinFirstKey(profileId: String, pin: String) = synchronized(this) {
         require(HostKeys.isValidPin(pin)) { "Bad host key" }
         val cur = get(profileId) ?: return@synchronized
         check(cur.hostKeys.isEmpty()) { "This PC already has a pinned host key. Remove it and add it again to re-pair." }
         persist(list().map { if (it.profileId == profileId) it.copy(hostKeys = listOf(pin)) else it })
+    }
+
+    /**
+     * Replaces the pinned host key after the user compared the new key with the PC and tapped the
+     * explicit "pin the new key" button on the identity-changed warning. Never called on its own.
+     * [shownPinned] is the old pin list the warning displayed; a stale warning is refused.
+     */
+    fun repinAfterCheck(profileId: String, shownPinned: List<String>, presented: String) = synchronized(this) {
+        val cur = get(profileId) ?: throw IllegalArgumentException("This PC was removed")
+        val next = PinChange.replace(cur.hostKeys, shownPinned, presented)
+        close(profileId)
+        persist(list().map { if (it.profileId == profileId) it.copy(hostKeys = next) else it })
+        lastError.value = lastError.value - profileId
     }
 
     fun remove(profileId: String) {
