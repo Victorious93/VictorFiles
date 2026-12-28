@@ -25,3 +25,9 @@ Select one Java 8 or earlier JAR and choose Tools → JAR → multidex ZIP. The 
 - Add cancellation and modern Java desugaring. Complete license notices before release.
 - Integrate cross-file navigation, tabs, translation, XML layout previews, build diagnostics and rollback with existing tools.
 - Extend offline assistance, compatibility checks and version comparisons. Keep VictorRoute, DroidCommand-AI and VictorLinux synchronization optional.
+
+## Translation review
+
+In Translate, open Review XML to search every resource, compare two existing locales and filter blank targets. Paste plain resources XML and tap Review XML. Stage all replaces the current draft, including rows hidden by search. Switching locales clears a draft for the previous pair. Apply reviewed draft writes a separate ARSC file and refuses to overwrite a prior export.
+
+Use single-line string entries with literal text and XML escaping. Android source escape sequences are not compiled. Styled strings, plurals, arrays, blank targets, missing or ambiguous keys and duplicate entries are unsupported. The review checks common printf tokens and permits reordered indexed placeholders. Inspect the draft before applying. Use Add a new language for a new locale.
