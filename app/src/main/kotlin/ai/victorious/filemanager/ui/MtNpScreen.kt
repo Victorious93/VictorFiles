@@ -318,6 +318,7 @@ private fun TranslateTab(target: File, outDir: String, onEvent: (UiEvent) -> Uni
     var locs by remember { mutableStateOf<List<String>>(emptyList()) }
     var srcLoc by remember { mutableStateOf("default") }
     var dstLoc by remember { mutableStateOf("") }
+    var reviewing by remember(target) { mutableStateOf(false) }
     var aiDraft by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     LaunchedEffect(target) {
@@ -339,8 +340,16 @@ private fun TranslateTab(target: File, outDir: String, onEvent: (UiEvent) -> Uni
         }
     }
     Column(Modifier.fillMaxSize()) {
+        if (reviewing) TranslationReview(rows, locs, srcLoc, dstLoc, { reviewing = false }) { from, to, draft ->
+            if (draft.isNotEmpty() || from != srcLoc || to != dstLoc) aiDraft = draft
+            srcLoc = from
+            dstLoc = to
+            status = "Review $from → $to before applying"
+            reviewing = false
+        }
         Text(status.ifBlank { "Locales: ${locs.joinToString()}" }, style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { reviewing = true }, enabled = rows.isNotEmpty()) { Text("Review XML") }
             OutlinedButton(onClick = {
                 val a = arsc ?: return@OutlinedButton
                 scope.launch {
@@ -366,7 +375,7 @@ private fun TranslateTab(target: File, outDir: String, onEvent: (UiEvent) -> Uni
                 status = "AI prompt ready — paste into assistant, then paste response below (approve before apply)."
             }) { Text("AI prompt") }
         }
-        OutlinedTextField(aiDraft, { aiDraft = it }, label = { Text("AI response (name<TAB>text) or prompt") }, modifier = Modifier.fillMaxWidth().weight(0.4f))
+        OutlinedTextField(aiDraft, { aiDraft = it }, label = { Text("Draft (name<TAB>text) or prompt") }, modifier = Modifier.fillMaxWidth().weight(0.4f))
         Button(onClick = {
             val a = arsc ?: return@Button
             if (dstLoc.isBlank()) { onEvent(UiEvent.ShowMessage("No target locale")); return@Button }
@@ -383,17 +392,21 @@ private fun TranslateTab(target: File, outDir: String, onEvent: (UiEvent) -> Uni
                         require(dstLoc in present) { "Locale $dstLoc is not in this APK yet — use \"Add a new language\" below" }
                         val outBytes = ArscTranslate.apply(a, edits)
                         val out = File(outDir, "${target.nameWithoutExtension}-translated.arsc")
-                        out.writeBytes(outBytes)
+                        check(out.createNewFile()) { "Translation output already exists. Rename it before saving again." }
+                        try { out.writeBytes(outBytes) } catch (failure: Exception) {
+                            out.delete()
+                            throw failure
+                        }
                         status = "Applied ${edits.size} suggestions → ${out.name}"
                         out
                     }
                 }.onSuccess { onEvent(UiEvent.ShowMessage(status)); onEvent(UiEvent.Refresh) }
                     .onFailure { onEvent(UiEvent.ShowMessage(it.message ?: "apply failed")) }
             }
-        }) { Text("Apply AI suggestions (user-approved)") }
+        }) { Text("Apply reviewed draft") }
         NewLanguageSection(target, arsc, outDir, onEvent)
         LazyColumn(Modifier.weight(0.6f)) {
-            items(rows.take(100)) { r ->
+            items(rows) { r ->
                 Text(
                     "${r.name}: " + locs.joinToString(" | ") { loc -> "$loc=${r.values[loc].orEmpty().take(40)}" },
                     style = MaterialTheme.typography.bodySmall,
