@@ -8,7 +8,7 @@ Browse DEX → class → method → Flow. Tap a destination to navigate. Show gr
 
 Select 1–32 local .dex files in one folder or one .jar in Files, then open Tools → DEX ↔ JAR. Output goes beside the input as NAME-converted.jar or NAME-converted.dex. Multiple DEX files are processed in filename order into FIRST-combined.jar. Duplicate classes abort the entire conversion. Existing results are preserved. Only process trusted build artifacts. This runs in the app process.
 
-DEX inputs (035, 037, 038, 039) or a Java 8 or older class archive, up to 2,048 classes and 8 MiB input (also 8 MiB expanded JAR). Limits apply to the whole selection. No desugaring, resources or signature preservation. Class counts are checked. Translation can change behavior. Validate the output before use.
+DEX inputs (035, 037, 038, 039) or a compatible JAR, up to 2,048 classes and 8 MiB input (also 8 MiB expanded JAR). Limits apply to the whole selection. No desugaring, resources or signature preservation. Class counts are checked. Translation can change behavior. Validate the output before use.
 
 Uses [dex-translator 2.4.33](https://github.com/ThexXTURBOXx/dex2jar/tree/2.4.33) and its bundled dx. Review the binary record reader when upgrading. Do not add a second dx or ASM core jar.
 
@@ -18,7 +18,11 @@ In Flow, choose Instructions to search 224 standard non-payload instructions fro
 
 ## JAR → multidex ZIP
 
-Select one Java 8 or earlier JAR and choose Tools → JAR → multidex ZIP. The compiler splits at a 60,000 index budget as needed. Small inputs produce only classes.dex. Further parts are classes2.dex, classes3.dex and so on. The ZIP is limited to 32 parts and 16 MiB of DEX data. VictorFiles verifies the total class count before saving. This is a bytecode archive without APK resources or signing.
+Select one compatible JAR and choose Tools → JAR → multidex ZIP. The compiler splits at a 60,000 index budget as needed. Small inputs produce only classes.dex. Further parts are classes2.dex, classes3.dex and so on. The ZIP is limited to 32 parts and 16 MiB of DEX data. VictorFiles verifies the total class count before saving. This is a bytecode archive without APK resources or signing.
+
+## Java compatibility
+
+Java 8 and earlier remain the baseline. For Java 9–17, the converter checks each class with ASM and re-emits compatible bytecode in a temporary JAR. It rejects preview files, modern interfaces, modules, records, nest metadata and dynamic calls such as modern string concatenation. Recompile unsupported sources with `javac --release 8` where possible. This does not backport newer Java APIs or guarantee Android runtime behavior.
 
 ## Backlog
 
