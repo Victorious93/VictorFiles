@@ -32,9 +32,19 @@ CI (`.github/workflows/ci.yml`) runs those plus an API 34 emulator smoke test ([
 ## Where it stands
 
 - Default look (Dec 2026): Dark + **Victorious blue** (`Palette.VICTORIOUS`, blue on navy-black from the launcher icon). A one-time `blue_default_v1` migration moves Classic and Fleet neon users to it. Classic's dark and light schemes now set every container role, so Material's baseline purple no longer leaks into folder badges and chips.
+- My PC (Dec 2026): profiles have a kind (PC, VictorLinux, VictorCloud) and a send folder; **Send to PC** (cloud-upload icon in the selection bar header) queues the existing verified upload jobs to a saved PC. Guides: `docs/VICTORLINUX.md`, `docs/VICTORCLOUD.md`. VictorLinux live editions get a new SSH host key every boot; a changed key still hard-stops, and the identity-changed warning has an explicit "It matches, pin the new key" button (design §7). Next: quick links and `.gguf` send.
 - The newest published pre-release is v0.1.2 (2026-10-31). It predates the Files chrome redesign (#68) and the scrollable App Manager tabs, so a phone on v0.1.2 still shows the old bottom gap and wrapped tab labels; the CI `app-debug` artifact on `main` has the fixes.
 
 - Version `0.1.1`. Pre-releases are debug-signed and not device-tested.
 - The last `main` run (2026-12-12, `bf5bc13`) failed only in **Android lint**, because Maven Central answered 429 (too many requests) while Gradle fetched lint's dependencies. The same commit passed on its PR branch. It is not a code failure; the next run should pass.
 
 *Victorious Framework*
+
+## Standing documentation rule
+
+Whenever you add a feature, add new code, or merge a PR that changes behavior in this repo, you MUST:
+
+1. Update this repo's README to mirror the change, so a reader knows what the project does now.
+2. Record the change for the Fleet Guide handbook (the offline fleet to-do manual maintained by the Fleet Guide bot), so the handbook stays current.
+
+Shared fleet standard: [victorious-fleet CLAUDE.md](https://github.com/Victorious93/victorious-fleet/blob/main/CLAUDE.md) and [fleet-manifest ROADMAP.md](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md).

@@ -154,6 +154,7 @@ dependencies {
     implementation(project(":core"))
     // Includes dx and ASM core in d2j-external. Avoid duplicate definitions.
     implementation("de.femtopedia.dex2jar:dex-translator:2.4.33")
+    implementation("org.ow2.asm:asm-tree:9.9") { exclude(group = "org.ow2.asm", module = "asm") }
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.apksig)
     implementation(libs.androidx.core.ktx)

@@ -210,7 +210,7 @@ fun ToolsPane(state: UiState, onEvent: (UiEvent) -> Unit) {
         items(2) { mode ->
             val multidex = mode == 1
             ToolItem(Icons.Outlined.Build, if (converting) "Converting…" else if (multidex) "JAR → multidex ZIP" else "DEX ↔ JAR",
-                if (multidex) "One Java 8 JAR · numbered DEX files · splits as needed" else "1–32 DEX files → one JAR or one Java 8 JAR → DEX · 8 MiB total") convert@{
+                if (multidex) "One compatible JAR · numbered DEX files · splits as needed" else "1–32 DEX files → one JAR or one compatible JAR → DEX · 8 MiB total") convert@{
                 if (converting) return@convert
                 val input = files.toList()
                 if (input.isEmpty()) {

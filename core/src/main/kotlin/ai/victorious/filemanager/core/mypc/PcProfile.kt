@@ -27,6 +27,10 @@ data class PcProfile(
     val lastSeenAt: Long? = null,
     /** How the profile was created. P1 only creates [Source.MANUAL]. */
     val source: Source = Source.MANUAL,
+    /** What kind of machine this is (plain PC, VictorLinux, VictorCloud). Only changes presets, help text and the send folder. */
+    val kind: PcKind = PcKind.PC,
+    /** Folder that "Send to PC" copies into. Blank = automatic ([SendFolders.resolve]). Absolute, or relative to home. */
+    val sendFolder: String = "",
 ) {
     @Serializable
     enum class Source { MANUAL, VICTORSUITE }
@@ -41,7 +45,7 @@ data class PcProfile(
     }
 
     override fun toString(): String =
-        "PcProfile(id=$profileId, name=$name, user=$user, hosts=$hosts, port=$port, pins=${hostKeys.size})"
+        "PcProfile(id=$profileId, name=$name, kind=$kind, user=$user, hosts=$hosts, port=$port, pins=${hostKeys.size})"
 }
 
 object MyPcIds {
@@ -107,7 +111,7 @@ object PcProfileRules {
     /** Returns a list of plain-English problems; empty means the form is fine. */
     fun problems(name: String, user: String, hosts: List<String>, port: Int?, pinsText: String): List<String> = buildList {
         if (name.isBlank() || name.length > 64 || name.any { it.isISOControl() }) add("Name must be 1–64 characters.")
-        if (!validUser(user)) add("User must be a Linux user name like don (lowercase letters, digits, _ or -).")
+        if (!validUser(user)) add("User must be a Linux user name like alex (lowercase letters, digits, _ or -).")
         if (hosts.isEmpty() || hosts.size > 8) add("Enter 1 to 8 hosts, LAN address first.")
         hosts.filterNot(::validHost).forEach { add("Not a host name or IP address: $it") }
         if (port == null || port !in 1..65535) add("Port must be 1–65535 (normally 22).")

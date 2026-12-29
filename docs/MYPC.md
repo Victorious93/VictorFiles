@@ -17,9 +17,13 @@ comes in phase 3 (see below).
 ## Add a PC
 
 1. Tools → **My PC** → **+**.
-2. Fill in:
+2. Pick the kind: **PC** (any Linux PC), **VictorLinux** (fills user `victor`, port 22) or
+   **VictorCloud** (port 22 for a Raspberry Pi; type 8022 for Termux on a phone). The kind only
+   changes these presets, the host-key help and the automatic send folder. Every kind uses the same
+   pinned, key-only SFTP session.
+3. Fill in:
    - **Name**: anything, e.g. *Desk*.
-   - **PC user**: your Linux login, e.g. `don`.
+   - **PC user**: your Linux login, e.g. `alex`.
    - **Hosts**: one or more addresses, LAN first, separated by commas. For example
      `192.168.1.42, desk.local, desk.tail1234.ts.net`. The app tries them in this order.
    - **SSH port**: normally 22.
@@ -27,7 +31,8 @@ comes in phase 3 (see below).
      `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` and copy the `SHA256:…` part, prefixed with
      `ssh-ed25519:`. Several keys can be separated with `;`.
    - **Start folder** (optional): where the pane opens. Empty means your home folder.
-3. Tap **Save**. The app creates a new key for this PC and shows it straight away.
+   - **Send folder** (optional): where **Send to PC** puts files, e.g. `~/Inbox` or `/mnt/cloud/inbox`.
+4. Tap **Save**. The app creates a new key for this PC and shows it straight away.
 
 ## Let the phone log in (authorized_keys)
 
@@ -52,8 +57,12 @@ The `victorpc:…:filemanager` comment lets you find and remove exactly this app
   only if it matches. Nothing is sent to the PC before you confirm.
 - After that, if the PC ever answers with a different key, the app **blocks the connection** with a
   red warning showing the pinned and presented keys. There is no "connect anyway", it does not try
-  the next address, and background transfers stop without retrying. If you reinstalled the PC
-  yourself, remove it and add it again.
+  the next address, and background transfers stop without retrying.
+- The warning (**This PC's identity changed**) shows the old and new keys and the command to run
+  on the PC. Only if the new key matches what the PC shows, tap **It matches, pin the new key**. That
+  tap is the only way a pin is replaced; nothing re-pins on its own. If you did not reboot or
+  reinstall the PC yourself, tap **Leave blocked**. For a **VictorLinux** PC the warning adds that a
+  change is expected after a reboot, because its live editions make a new host key every boot.
 
 The pin format is the fleet one: `<keytype>:SHA256:<base64 without padding>`, compared as exact text.
 
@@ -86,6 +95,34 @@ With a phone folder in one pane and a PC folder in the other, select files or fo
 
 Copies between two folders on the same PC, or between the PC and another network place, use the
 normal file operation instead.
+
+## Send to PC (push from the file list)
+
+Select files or folders on the phone, then tap the **cloud-upload** button in the selection bar's top
+row ("Send to PC, VictorLinux or VictorCloud").
+
+1. Pick a saved PC. The list shows its kind and send folder.
+2. The app connects (host key pinned as usual) and works out the folder:
+   - the PC's **Send folder**, if set. It must already exist; the app never creates it. If it is
+     missing, nothing is sent and the message says which path it looked for;
+   - otherwise, for a **VictorLinux** PC, the first documents folder that exists:
+     `/run/victor/data/documents`, `/run/victor/root/documents`, `~/VictorData/documents`,
+     `/mnt/victordata/victorlinux/documents`, `/mnt/victordata/tori/documents`,
+     `~/victor-data/documents`, `~/victor-storage/documents`, `~/documents`, `~/Documents`;
+   - otherwise the start folder, if it exists, then home.
+3. The confirm step shows the PC, the folder, the number of files and folders, and the total size.
+   Nothing is sent until you tap **Send**.
+4. Each selected item becomes one background job, exactly like Copy above (resume, size and
+   SHA-256 check, `name (1)` on a clash). The originals stay on the phone.
+
+Files are sent byte for byte. An encrypted VictorAuth or VictorVault backup stays encrypted on the
+PC; VictorFiles never opens or decrypts it. Change the send folder any time with **Change** on the
+PC's card.
+
+To **pull** files back, tap **Open in pane** on the PC and copy from the PC pane to a phone folder.
+
+On a first connection the host key must be pinned from Tools → My PC (**Open in pane**) before Send
+to PC will use the PC. A changed host key blocks the send, the same as every other My PC action.
 
 ## Connecting from away
 
@@ -139,9 +176,9 @@ cbssh in phase 2 touches only that file. The host-key, resume and verify logic d
 - Handle VictorSuite's `com.termux.victor.action.OPEN_PC` (mode `sftp`) and its consent screen.
 - Pin VictorSuite's signer before trusting its provider.
 
-**Planned, not in the app yet:** optional extras when the PC is running
-VictorLinux (a connect guide, folder quick links, and sending `.gguf` files to
-a models folder). Design only: [docs/design/VICTORLINUX_INTEGRATION.md](design/VICTORLINUX_INTEGRATION.md).
-Draft user guide: [docs/VICTORLINUX.md](VICTORLINUX.md). File Manager still
-works fully without VictorLinux, and the other way around. No feature code
-lands until Victorious approves that plan.
+**VictorLinux and VictorCloud** (Dec 2026): the PC kind, presets, send folder and Send to PC are in
+the app, and so is the explicit re-pin screen for a changed host key. **Still planned:** folder
+quick links and sending `.gguf` files to a models folder. Design:
+[docs/design/VICTORLINUX_INTEGRATION.md](design/VICTORLINUX_INTEGRATION.md). Guides:
+[docs/VICTORLINUX.md](VICTORLINUX.md) and [docs/VICTORCLOUD.md](VICTORCLOUD.md). VictorFiles still
+works fully without VictorLinux or VictorCloud, and the other way around.
