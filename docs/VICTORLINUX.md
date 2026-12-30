@@ -60,7 +60,7 @@ In VictorFiles tap **Open in pane**. Compare the key shown with the one on the P
 - **Browse and pull:** **Open in pane**, then copy from the PC pane to a phone folder in the other pane.
 - Every transfer writes `<name>.partial`, resumes after a drop, checks size and SHA-256, and only
   then takes the real name. A taken name gets `(1)`.
-- Encrypted backups (VictorAuth, VictorVault) are sent byte for byte and stay encrypted.
+- Encrypted backups (Victor2FA, VictorVault) are sent byte for byte and stay encrypted.
 
 With no send folder set, VictorFiles uses the first of these that exists on the PC:
 `/run/victor/data/documents`, `/run/victor/root/documents`, `~/VictorData/documents`,

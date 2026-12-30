@@ -56,7 +56,7 @@ private sealed interface SendStage {
  * "Send to PC": copies phone files or folders into a saved My PC (a plain Linux PC, VictorLinux or
  * VictorCloud) with the same background transfer as dual-pane copy: resumable `.partial` files,
  * size and SHA-256 check before the name is kept, `name (1)` on a clash, host key pinned. Files go
- * as they are, so encrypted backups (VictorAuth, VictorVault) stay encrypted. Nothing is sent
+ * as they are, so encrypted backups (Victor2FA, VictorVault) stay encrypted. Nothing is sent
  * until the user taps Send on the confirm step, which names the PC, the folder, the count and size.
  */
 @Composable

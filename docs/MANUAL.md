@@ -636,7 +636,7 @@ uses the real name. Move deletes the source only after that check.
 **Send to PC.** Select files or folders on the phone and tap the cloud-upload button at the top of the
 selection bar. Pick a saved PC. The app connects, shows the folder, the file count and the size, and
 sends only when you tap **Send**. It uses the same background transfer as Copy. Files go as they
-are, so an encrypted VictorAuth or VictorVault backup stays encrypted. The folder is the PC's
+are, so an encrypted Victor2FA or VictorVault backup stays encrypted. The folder is the PC's
 **Send folder** (Tools → My PC → **Change**), which must already exist. When it is empty, a
 VictorLinux machine uses its documents folder if it has one; anything else uses the start folder,
 then home.

@@ -28,7 +28,7 @@ on the VictorCloud side. Not yet tested against a real VictorCloud server.
 - **Send:** select phone files or folders → cloud-upload button → pick the VictorCloud server →
   **Send**. Resumable, size and SHA-256 checked, `name (1)` on a clash.
 - **Pull:** **Open in pane** and copy from the server pane to a phone folder.
-- Encrypted VictorAuth and VictorVault backups are copied as they are and stay encrypted.
+- Encrypted Victor2FA and VictorVault backups are copied as they are and stay encrypted.
 
 SMB shares from VictorCloud can also be added in the Network screen, but SMB needs a password; the
 SFTP route above needs none.
