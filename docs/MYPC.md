@@ -115,7 +115,7 @@ row ("Send to PC, VictorLinux or VictorCloud").
 4. Each selected item becomes one background job, exactly like Copy above (resume, size and
    SHA-256 check, `name (1)` on a clash). The originals stay on the phone.
 
-Files are sent byte for byte. An encrypted VictorAuth or VictorVault backup stays encrypted on the
+Files are sent byte for byte. An encrypted Victor2FA or VictorVault backup stays encrypted on the
 PC; VictorFiles never opens or decrypts it. Change the send folder any time with **Change** on the
 PC's card.
 
