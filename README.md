@@ -193,3 +193,9 @@ Verification checks all dependencies and compares the signed bytes with the dige
 `.github/workflows/security-scan.yml` scans for committed secrets (gitleaks, full git history) and known-vulnerable dependencies (osv-scanner, plus direct Gradle dependencies) on every pull request, on pushes to `main` and weekly. It is report-only: findings show as warnings and in the run summary, with secret values redacted, and never block a merge.
 
 The first scan flagged a high-severity BouncyCastle advisory (fixed in 1.85), so BouncyCastle (`bcprov-jdk18on`) was raised from 1.79 to 1.87.
+
+### Fleet Guide — Share music with VictorLaunch
+
+Select local songs in VictorFiles, tap **Share / export**, then choose **VictorLaunch Music** if installed.
+Review the selection in the player before playing. Audio-only selections use Android’s audio share type and temporary read grants.
+Mixed selections still use generic sharing. Media Pro remains available independently.

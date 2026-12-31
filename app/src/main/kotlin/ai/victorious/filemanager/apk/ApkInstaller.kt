@@ -127,14 +127,18 @@ object ApkInstaller {
     /** Share / export one or more files via the system share sheet. */
     fun share(context: Context, files: List<File>) {
         if (files.isEmpty()) return
-        val apkOnly = files.all { it.extension.equals("apk", true) }
-        val mime = if (apkOnly) "application/vnd.android.package-archive" else "*/*"
+        val mime = shareType(files)
         val uris = ArrayList(files.map { uriFor(context, it) })
         val send = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
         } else {
             Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
         }.setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (mime == "audio/*") {
+            send.clipData = android.content.ClipData.newRawUri("Audio", uris.first()).apply {
+                uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
+            }
+        }
         context.startActivity(Intent.createChooser(send, "Share / export").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
